@@ -45,8 +45,8 @@ Good for documenting a one-off custom cable, teaching the WireViz syntax, drafti
 2. Open it in a browser (Chrome, Edge, Firefox, or Safari).
 3. Start editing, or pick a built-in example from **Open ▾**.
 
-> The first load fetches two small libraries (js-yaml and the Graphviz WASM renderer) from a CDN, so it needs an internet connection once; after that the browser caches them.
-
+> The first load fetches two small libraries (js-yaml and the Graphviz WASM renderer) from a CDN, so it needs an internet connection once; after that the browser caches them.If you want to use this in a commercial airlock situation just edit the paths and map the js files locally.
+> 
 Minimal example:
 
 ```yaml
