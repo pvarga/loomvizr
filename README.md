@@ -41,7 +41,7 @@ Good for documenting a one-off custom cable, teaching the WireViz syntax, drafti
 
 ## Quick start
 
-1. Download `loomvizr.html`.
+1. Download `index.html`.
 2. Open it in a browser (Chrome, Edge, Firefox, or Safari).
 3. Start editing, or pick a built-in example from **Open ▾**.
 
