@@ -6,13 +6,13 @@ Loomvizr turns WireViz YAML into a wiring-harness diagram and bill of materials 
 
 ![status: single-file · client-side](https://img.shields.io/badge/single--file-client--side-e0913c) ![WireViz](https://img.shields.io/badge/renders-WireViz%20YAML-37c7b8)
 
-> **Built on WireViz.** Loomvizr exists because [WireViz](https://github.com/wireviz/WireViz) got the important part right first, a clean, human-readable way to describe a wiring harness as text and turn it into a proper diagram and BOM. All Loomvizr does is make that brilliant idea reachable from a browser. Full credit and thanks below.
+> **Built on WireViz.** Loomvizr exists because [WireViz](https://github.com/wireviz/WireViz) built the foundation, a clean, human-readable way to describe a wiring harness as text and turn it into a proper diagram and BOM. All Loomvizr does is make that brilliant idea reachable from a browser. Full credit and thanks below.
 ![alt text](readme-images/main-screenshot.png)
 ---
 
 ## Why
 
-WireViz is an excellent way to document wiring harnesses as version-controllable text, but using it means installing Python, the WireViz package, and the Graphviz binary, then running it on the command line to regenerate an image every time you make a change.
+WireViz is an excellent way to document wiring harnesses as version-controllable text, but using it means installing Python, the WireViz package, and the Graphviz binary, then running it on the command line to regenerate an image every time you make a change. This is great for automated workflows but I wanted a live editor to collaborate with others without the setup/configuration steps.
 
 Loomvizr removes that friction:
 
@@ -20,7 +20,7 @@ Loomvizr removes that friction:
 - **Live feedback.** Edit the YAML on the left; the diagram, BOM, and title block on the right refresh ~600 ms after you stop typing.
 - **Same source of truth.** It reads and writes standard WireViz YAML, so your files still work with the real WireViz tool.
 
-Good for documenting a one-off custom cable, teaching the WireViz syntax, drafting a harness before committing it to a repo, or producing a shareable spec sheet, all without a toolchain on hand.
+Good for documenting a one-off custom cable, teaching the WireViz syntax, drafting a harness with a co-worker on a screenshare session before committing it to a repo, or producing a shareable spec sheet, all without a toolchain on hand.
 
 ---
 
@@ -31,12 +31,12 @@ Good for documenting a one-off custom cable, teaching the WireViz syntax, drafti
 - **Bill of materials** panel with per-cable wire colours in the description, deduplication, part-number columns, and one-click **TSV export**.
 - **Harness title block**, give the whole loom a part number and description (stored in WireViz `metadata`) and it renders on the diagram.
 - **Images**, embed connector or cable photos from a URL or `data:` URI.
-- **Built-in examples** and an **Open a file** picker, plus a downloadable [starter sample pack](#loomviz-samples).
+- **Built-in examples** and an **Open a file** picker, plus a downloadable [starter sample pack](#loomvizr-samples).
 - **Exports**: download the YAML, the SVG, or the BOM; filenames follow the part number.
 - **Dark / light theme**, and an in-app **Guide** with copy-paste syntax snippets.
 - **Diagram controls**: zoom, fit-to-window, and pan.
-- 
-- **Printable spec sheet**, a landscape PDF (via the browser's print dialog) with the diagram over the BOM and a clean title block.
+
+- **Printable spec sheet**, a landscape PDF (via the browser's print dialog) with the diagram over the BOM and a clean title block for easy documentation generation.
 ![alt text](readme-images/spec-sheet-preview-screenshot.png)
 ---
 
