@@ -1,0 +1,52 @@
+# LiPo battery power lead with an inline fuse.
+# Heavy-gauge feed from an XT60 to a distribution board, with an inline
+# fuse holder, blade fuse and heatshrink listed as additional components,
+# plus a chassis ground strap to a ring terminal.
+
+metadata:
+  pn: HRN-PWR-LIPO
+  description: XT60 battery lead to power distribution board
+
+connectors:
+  BATT:
+    type: XT60
+    subtype: female
+    pinlabels: [VBAT+, VBAT-]
+  PDB:
+    type: Power distribution board
+    pinlabels: [VBAT+, VBAT-]
+  CHASSIS:
+    type: Ring terminal M5
+    pinlabels: [GND]
+
+cables:
+  W1:                          # main feed, fused positive line
+    wirecount: 2
+    gauge: 10 AWG
+    show_equiv: true           # also print the mm2 equivalent
+    colors: [RD, BK]
+    length: 0.25
+    additional_components:
+      - type: Inline fuse holder
+        manufacturer: Generic
+        mpn: "FH-ATO"
+      - type: 40A blade fuse
+        manufacturer: Generic
+        mpn: "ATO-40"
+      - type: Heatshrink 6mm
+        qty_multiplier: terminations   # a piece per crimped end
+  W2:                          # chassis ground strap
+    wirecount: 1
+    gauge: 12 AWG
+    colors: [BK]
+    length: 0.15
+
+connections:
+  -
+    - BATT: [1, 2]
+    - W1: [1, 2]
+    - PDB: [1, 2]
+  -
+    - PDB: 2
+    - W2: 1
+    - CHASSIS: 1

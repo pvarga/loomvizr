@@ -1,0 +1,55 @@
+# CAN bus backbone with node drops and end terminators.
+# The trunk carries a shielded CAN_H / CAN_L pair plus ground. The two
+# end nodes each carry a 120-ohm terminator as an additional component;
+# the middle node's pins are reused across both trunk segments (the bus).
+
+metadata:
+  pn: HRN-CAN-BB
+  title: CAN backbone
+  description: Three-node CAN bus, 120 ohm terminated at each end
+
+connectors:
+  NODE1:
+    type: M12 A-coded
+    subtype: 5-pin
+    pinlabels: [CAN_H, CAN_L, GND]
+    additional_components:
+      - type: 120 ohm terminator
+        manufacturer: Generic
+        mpn: "TERM-120"
+  NODE2:
+    type: M12 A-coded
+    subtype: 5-pin
+    pinlabels: [CAN_H, CAN_L, GND]
+  NODE3:
+    type: M12 A-coded
+    subtype: 5-pin
+    pinlabels: [CAN_H, CAN_L, GND]
+    additional_components:
+      - type: 120 ohm terminator
+        manufacturer: Generic
+        mpn: "TERM-120"
+
+cables:
+  W1:                          # trunk segment: node 1 -> node 2
+    wirecount: 3
+    gauge: 0.34 mm2
+    colors: [YE, GN, BK]       # CAN_H, CAN_L, GND
+    shield: true
+    length: 2.0
+  W2:                          # trunk segment: node 2 -> node 3
+    wirecount: 3
+    gauge: 0.34 mm2
+    colors: [YE, GN, BK]
+    shield: true
+    length: 2.0
+
+connections:
+  -
+    - NODE1: [1, 2, 3]
+    - W1: [1, 2, 3]
+    - NODE2: [1, 2, 3]
+  -                            # NODE2 pins reused = the bus continues
+    - NODE2: [1, 2, 3]
+    - W2: [1, 2, 3]
+    - NODE3: [1, 2, 3]

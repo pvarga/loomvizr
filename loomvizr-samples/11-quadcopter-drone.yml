@@ -1,0 +1,103 @@
+# Quadcopter drone power and signal harness.
+# A 4-in-1 ESC feeds four motors and talks to the flight controller over
+# a single ribbon (BEC 5V + four motor signals). The FC also connects to
+# the radio receiver and GPS. Motor cables carry bullet connectors.
+
+options:
+  color_mode: SHORT
+
+metadata:
+  pn: HRN-QUAD-01
+  title: Quadcopter harness
+  description: 4-in-1 ESC, flight controller, RX and GPS
+
+connectors:
+  BATT:
+    type: XT60
+    subtype: female
+    pinlabels: [VBAT+, VBAT-]
+  ESC:
+    type: 4-in-1 ESC
+    pinlabels:
+      [ VBAT+, VBAT-, BEC_5V, GND, S1, S2, S3, S4,
+        M1A, M1B, M1C, M2A, M2B, M2C, M3A, M3B, M3C, M4A, M4B, M4C ]
+  FC:
+    type: Flight controller
+    pinlabels: [5V, GND, S1, S2, S3, S4, SBUS, GPS_TX, GPS_RX, GPS_5V, GPS_GND]
+  RX:
+    type: Radio receiver
+    pinlabels: [5V, GND, SBUS]
+  GPS:
+    type: GPS + compass
+    pinlabels: [5V, GND, TX, RX]
+  M1: { type: Motor, subtype: CW,  pinlabels: [A, B, C] }
+  M2: { type: Motor, subtype: CCW, pinlabels: [A, B, C] }
+  M3: { type: Motor, subtype: CW,  pinlabels: [A, B, C] }
+  M4: { type: Motor, subtype: CCW, pinlabels: [A, B, C] }
+
+cables:
+  WBAT:
+    wirecount: 2
+    gauge: 12 AWG
+    colors: [RD, BK]
+    length: 0.1
+  WFC:                         # ESC <-> FC: BEC 5V, GND and four signals
+    wirecount: 6
+    gauge: 0.25 mm2
+    colors: [RD, BK, WH, YE, GN, BU]
+    length: 0.08
+  WRX:
+    wirecount: 3
+    gauge: 0.25 mm2
+    colors: [RD, BK, WH]
+    length: 0.12
+  WGPS:
+    wirecount: 4
+    gauge: 0.25 mm2
+    colors: [RD, BK, GN, YE]
+    length: 0.2
+  WM1: &motor_cable
+    wirecount: 3
+    gauge: 16 AWG
+    colors: [BK, WH, RD]
+    length: 0.09
+    additional_components:
+      - type: 3.5mm bullet connector
+        qty_multiplier: wirecount
+  WM2: { <<: *motor_cable }
+  WM3: { <<: *motor_cable }
+  WM4: { <<: *motor_cable }
+
+connections:
+  -
+    - BATT: [1, 2]
+    - WBAT: [1, 2]
+    - ESC: [1, 2]
+  -                            # ESC BEC_5V,GND,S1..S4 -> FC 5V,GND,S1..S4
+    - ESC: [3, 4, 5, 6, 7, 8]
+    - WFC: [1-6]
+    - FC: [1, 2, 3, 4, 5, 6]
+  -                            # FC 5V,GND,SBUS -> receiver
+    - FC: [1, 2, 7]
+    - WRX: [1, 2, 3]
+    - RX: [1, 2, 3]
+  -                            # FC GPS_5V,GND,TX,RX -> GPS 5V,GND,RX,TX
+    - FC: [10, 11, 8, 9]
+    - WGPS: [1, 2, 3, 4]
+    - GPS: [1, 2, 4, 3]
+  -
+    - ESC: [9, 10, 11]
+    - WM1: [1, 2, 3]
+    - M1: [1, 2, 3]
+  -
+    - ESC: [12, 13, 14]
+    - WM2: [1, 2, 3]
+    - M2: [1, 2, 3]
+  -
+    - ESC: [15, 16, 17]
+    - WM3: [1, 2, 3]
+    - M3: [1, 2, 3]
+  -
+    - ESC: [18, 19, 20]
+    - WM4: [1, 2, 3]
+    - M4: [1, 2, 3]

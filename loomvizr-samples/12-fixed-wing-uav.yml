@@ -1,0 +1,101 @@
+# Fixed-wing UAV harness.
+# A power module feeds the ESC and provides sensed 5V / current / voltage
+# to the flight controller. The FC drives four control-surface servos plus
+# the throttle ESC, and connects to the receiver, GPS and airspeed sensor.
+# The servo 5V/GND rail (FC pins 10/11) is reused across every servo.
+
+options:
+  color_mode: SHORT
+
+metadata:
+  pn: HRN-FW-UAV-01
+  title: Fixed-wing UAV harness
+  description: Power module, FC, four servos, ESC, RX, GPS, airspeed
+
+connectors:
+  BATT:
+    type: XT60
+    subtype: female
+    pinlabels: [VBAT+, VBAT-]
+  PM:
+    type: Power module
+    pinlabels: [BAT+_IN, BAT-_IN, BAT+_OUT, BAT-_OUT, 5V, GND, CURR, VOLT]
+  ESC:
+    type: Throttle ESC
+    pinlabels: [VBAT+, VBAT-, SIG, GND]
+  FC:
+    type: Flight controller
+    pinlabels:
+      [ PM_5V, PM_GND, PM_CURR, PM_VOLT, THR_SIG, AILL_SIG, AILR_SIG,
+        ELEV_SIG, RUD_SIG, SERVO_5V, SERVO_GND, SBUS, GPS_TX, GPS_RX,
+        GPS_5V, GPS_GND, AS_5V, AS_GND, AS_SDA, AS_SCL ]
+  RX:  { type: Radio receiver,  pinlabels: [5V, GND, SBUS] }
+  GPS: { type: GPS + compass,   pinlabels: [5V, GND, TX, RX] }
+  AS:  { type: Airspeed sensor, pinlabels: [5V, GND, SDA, SCL] }
+  SERVO_AILL: { type: Servo, subtype: aileron L, pinlabels: [5V, GND, SIG] }
+  SERVO_AILR: { type: Servo, subtype: aileron R, pinlabels: [5V, GND, SIG] }
+  SERVO_ELEV: { type: Servo, subtype: elevator,  pinlabels: [5V, GND, SIG] }
+  SERVO_RUD:  { type: Servo, subtype: rudder,    pinlabels: [5V, GND, SIG] }
+
+cables:
+  WBAT:  { wirecount: 2, gauge: 12 AWG, colors: [RD, BK], length: 0.15 }
+  WESCP: { wirecount: 2, gauge: 14 AWG, colors: [RD, BK], length: 0.1 }
+  WESCS: { wirecount: 2, gauge: 0.25 mm2, colors: [WH, BK], length: 0.1 }
+  WPM:   { wirecount: 4, gauge: 0.25 mm2, colors: [RD, BK, WH, YE], length: 0.2 }
+  WRX:   { wirecount: 3, gauge: 0.25 mm2, colors: [RD, BK, WH], length: 0.3 }
+  WGPS:  { wirecount: 4, gauge: 0.25 mm2, colors: [RD, BK, GN, YE], length: 0.5 }
+  WAS:   { wirecount: 4, gauge: 0.25 mm2, colors: [RD, BK, BU, GN], length: 0.4 }
+  WSAILL: &servo_cable
+    wirecount: 3
+    gauge: 0.25 mm2
+    colors: [RD, BK, WH]       # 5V, GND, SIG
+    length: 0.6
+  WSAILR: { <<: *servo_cable }
+  WSELEV: { <<: *servo_cable, length: 0.4 }
+  WSRUD:  { <<: *servo_cable, length: 0.45 }
+
+connections:
+  -
+    - BATT: [1, 2]
+    - WBAT: [1, 2]
+    - PM: [1, 2]
+  -                            # power module passes battery out to the ESC
+    - PM: [3, 4]
+    - WESCP: [1, 2]
+    - ESC: [1, 2]
+  -                            # throttle signal + ground to the ESC
+    - FC: [5, 11]
+    - WESCS: [1, 2]
+    - ESC: [3, 4]
+  -                            # power module sense -> FC
+    - PM: [5, 6, 7, 8]
+    - WPM: [1, 2, 3, 4]
+    - FC: [1, 2, 3, 4]
+  -                            # FC 5V, GND, SBUS -> receiver
+    - FC: [1, 2, 12]
+    - WRX: [1, 2, 3]
+    - RX: [1, 2, 3]
+  -                            # GPS 5V,GND,TX,RX (TX/RX crossed)
+    - FC: [15, 16, 13, 14]
+    - WGPS: [1, 2, 3, 4]
+    - GPS: [1, 2, 4, 3]
+  -                            # airspeed sensor (I2C)
+    - FC: [17, 18, 19, 20]
+    - WAS: [1, 2, 3, 4]
+    - AS: [1, 2, 3, 4]
+  -                            # servo rail (FC 10/11) reused for each servo
+    - FC: [10, 11, 6]
+    - WSAILL: [1, 2, 3]
+    - SERVO_AILL: [1, 2, 3]
+  -
+    - FC: [10, 11, 7]
+    - WSAILR: [1, 2, 3]
+    - SERVO_AILR: [1, 2, 3]
+  -
+    - FC: [10, 11, 8]
+    - WSELEV: [1, 2, 3]
+    - SERVO_ELEV: [1, 2, 3]
+  -
+    - FC: [10, 11, 9]
+    - WSRUD: [1, 2, 3]
+    - SERVO_RUD: [1, 2, 3]

@@ -1,0 +1,35 @@
+# USB-C to USB-A 2.0 cable.
+# A 4-wire data/power cable with an overall braided shield. USB power
+# pairs use the familiar red/black; the data pair is white/green.
+
+metadata:
+  pn: CBL-USB-AC-2
+  description: USB-C plug to USB-A plug, USB 2.0
+
+connectors:
+  P1:
+    type: USB-C
+    subtype: plug
+    pinlabels: [VBUS, D-, D+, GND]
+  P2:
+    type: USB-A
+    subtype: plug
+    pinlabels: [VBUS, D-, D+, GND]
+
+cables:
+  W1:
+    wirecount: 4
+    gauge: 28 AWG
+    colors: [RD, WH, GN, BK]   # VBUS, D-, D+, GND
+    shield: true               # braided shield, tied to GND at both ends
+    length: 1.0
+
+connections:
+  -
+    - P1: [1, 2, 3, 4]
+    - W1: [1, 2, 3, 4]
+    - P2: [1, 2, 3, 4]
+  -                            # shield drain to GND (pin 4) at each end
+    - P1: 4
+    - W1: s
+    - P2: 4

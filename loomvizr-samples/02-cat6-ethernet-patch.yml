@@ -1,0 +1,30 @@
+# Cat6 Ethernet patch cable, wired T568B.
+# color_code: T568B auto-assigns the four twisted pairs, so you only
+# need to say how many wires there are and how the pins line up.
+
+metadata:
+  pn: CBL-CAT6-1M
+  description: RJ45 to RJ45 patch lead, T568B
+
+connectors:
+  J1:
+    type: RJ45 8P8C
+    subtype: plug
+    pincount: 8
+  J2:
+    type: RJ45 8P8C
+    subtype: plug
+    pincount: 8
+
+cables:
+  W1:
+    wirecount: 8
+    color_code: T568B          # standard Ethernet colour order
+    gauge: 24 AWG
+    length: 1.0
+
+connections:
+  -                            # straight-through, pin 1..8 to 1..8
+    - J1: [1-8]
+    - W1: [1-8]
+    - J2: [1-8]

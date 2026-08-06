@@ -1,0 +1,55 @@
+# DMX512 lighting daisy chain (5-pin XLR).
+# The console feeds the first fixture; each fixture's DMX-THRU passes the
+# shielded data pair on to the next. Pins are reused across sets to show
+# the signal continuing down the chain.
+
+metadata:
+  pn: HRN-DMX-CHAIN
+  title: DMX daisy chain
+  description: Console to two fixtures, 5-pin XLR
+
+connectors:
+  CONSOLE:
+    type: XLR5
+    subtype: female
+    pinlabels: [SHIELD, DATA-, DATA+, SPARE-, SPARE+]
+  FIX1:
+    type: XLR5
+    subtype: male
+    pinlabels: [SHIELD, DATA-, DATA+, SPARE-, SPARE+]
+  FIX2:
+    type: XLR5
+    subtype: male
+    pinlabels: [SHIELD, DATA-, DATA+, SPARE-, SPARE+]
+
+cables:
+  W1:                          # console -> fixture 1
+    wirecount: 2
+    gauge: 24 AWG
+    colors: [WH, BK]           # DATA-, DATA+ (twisted pair)
+    shield: true
+    length: 5.0
+  W2:                          # fixture 1 THRU -> fixture 2
+    wirecount: 2
+    gauge: 24 AWG
+    colors: [WH, BK]
+    shield: true
+    length: 5.0
+
+connections:
+  -
+    - CONSOLE: [2, 3]
+    - W1: [1, 2]
+    - FIX1: [2, 3]
+  -
+    - CONSOLE: 1
+    - W1: s
+    - FIX1: 1
+  -                            # fixture 1 pins reused for the THRU run
+    - FIX1: [2, 3]
+    - W2: [1, 2]
+    - FIX2: [2, 3]
+  -
+    - FIX1: 1
+    - W2: s
+    - FIX2: 1

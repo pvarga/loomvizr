@@ -1,0 +1,30 @@
+# NEMA 17 bipolar stepper motor cable.
+# Four wires carry the two motor coils (A / A-bar and B / B-bar) between
+# the driver and the motor, using JST-PH connectors.
+
+metadata:
+  pn: CBL-STEP-NEMA17
+  description: Stepper driver to NEMA 17 motor, 4-wire bipolar
+
+connectors:
+  DRV:
+    type: JST-PH
+    subtype: 4-pin
+    pinlabels: [A+, A-, B+, B-]
+  MOT:
+    type: NEMA 17
+    subtype: bipolar
+    pinlabels: [A+, A-, B+, B-]
+
+cables:
+  W1:
+    wirecount: 4
+    gauge: 0.34 mm2
+    colors: [BK, GN, RD, BU]   # common NEMA17 coil colours
+    length: 0.6
+
+connections:
+  -
+    - DRV: [1-4]
+    - W1: [1-4]
+    - MOT: [1-4]

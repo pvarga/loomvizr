@@ -1,0 +1,52 @@
+# PWM fan splitter, one header to three fans.
+# 12V, GND and PWM bus to all three fans (the source pins are reused
+# across the sets), but only the first fan returns the tacho signal.
+
+metadata:
+  pn: HRN-FAN-1TO3
+  description: 4-pin PWM header split to three fans
+
+connectors:
+  SRC:
+    type: 4-pin fan header
+    pinlabels: [12V, GND, PWM, TACH]
+  FAN1:
+    type: 4-pin fan
+    pinlabels: [12V, GND, PWM, TACH]
+  FAN2:
+    type: 4-pin fan
+    pinlabels: [12V, GND, PWM, TACH]
+  FAN3:
+    type: 4-pin fan
+    pinlabels: [12V, GND, PWM, TACH]
+
+cables:
+  W1:                          # first fan gets all four wires
+    wirecount: 4
+    gauge: 0.25 mm2
+    colors: [YE, BK, BU, GN]   # 12V, GND, PWM, TACH
+    length: 0.2
+  W2:                          # other fans: no tacho
+    wirecount: 3
+    gauge: 0.25 mm2
+    colors: [YE, BK, BU]
+    length: 0.2
+  W3:
+    wirecount: 3
+    gauge: 0.25 mm2
+    colors: [YE, BK, BU]
+    length: 0.2
+
+connections:
+  -
+    - SRC: [1, 2, 3, 4]
+    - W1: [1, 2, 3, 4]
+    - FAN1: [1, 2, 3, 4]
+  -                            # 12V/GND/PWM reused from SRC = the split
+    - SRC: [1, 2, 3]
+    - W2: [1, 2, 3]
+    - FAN2: [1, 2, 3]
+  -
+    - SRC: [1, 2, 3]
+    - W3: [1, 2, 3]
+    - FAN3: [1, 2, 3]

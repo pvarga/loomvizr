@@ -1,0 +1,35 @@
+# Raspberry Pi 40-pin GPIO ribbon.
+# A rainbow IDC ribbon straight-through from the Pi header to a HAT.
+# color_code: IEC gives a 10-colour sequence that repeats down the
+# ribbon, the way rainbow ribbon cable is coloured.
+
+metadata:
+  pn: CBL-RPI-GPIO40
+  description: Raspberry Pi 2x20 GPIO ribbon to HAT
+
+connectors:
+  PI:
+    type: RPi 40-pin header
+    pinlabels:
+      [ 3V3, 5V, GPIO2_SDA, 5V, GPIO3_SCL, GND, GPIO4, GPIO14_TXD,
+        GND, GPIO15_RXD, GPIO17, GPIO18, GPIO27, GND, GPIO22, GPIO23,
+        3V3, GPIO24, GPIO10_MOSI, GND, GPIO9_MISO, GPIO25, GPIO11_SCLK,
+        GPIO8_CE0, GND, GPIO7_CE1, GPIO0_IDSD, GPIO1_IDSC, GPIO5, GND,
+        GPIO6, GPIO12, GPIO13, GND, GPIO19, GPIO16, GPIO26, GPIO20,
+        GND, GPIO21 ]
+  HAT:
+    type: 2x20 header
+    pincount: 40
+
+cables:
+  W1:
+    wirecount: 40
+    color_code: IEC            # repeating rainbow sequence
+    gauge: 28 AWG
+    length: 0.15
+
+connections:
+  -                            # straight-through 1..40
+    - PI: [1-40]
+    - W1: [1-40]
+    - HAT: [1-40]

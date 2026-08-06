@@ -1,0 +1,32 @@
+# OBD-II (J1962) diagnostic breakout to flying leads.
+# The 16-pin vehicle connector only uses a handful of cavities, so
+# hide_disconnected_pins keeps the drawing tidy - only wired pins show.
+
+metadata:
+  pn: HRN-OBD2-BRK
+  description: OBD-II J1962 to labelled flying leads
+
+connectors:
+  OBD:
+    type: OBD-II J1962
+    subtype: male
+    hide_disconnected_pins: true
+    pinlabels:
+      [ "", J1850+, "", Chassis GND, Signal GND, CAN High, ISO K-line, "",
+        "", J1850-, "", "", "", CAN Low, ISO L-line, Battery +12V ]
+  LEADS:
+    type: Ferrules
+    pinlabels: [BATT+, CHASSIS_GND, SIG_GND, CAN_H, CAN_L, K_LINE]
+
+cables:
+  W1:
+    wirecount: 6
+    gauge: 0.5 mm2
+    colors: [RD, BK, BN, YE, GN, WH]
+    length: 0.5
+
+connections:
+  -                            # OBD pins 16,4,5,6,14,7 to the six leads
+    - OBD: [16, 4, 5, 6, 14, 7]
+    - W1: [1-6]
+    - LEADS: [1-6]

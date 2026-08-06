@@ -1,0 +1,39 @@
+# Balanced XLR microphone cable.
+# A shielded twisted pair: pin 2 hot, pin 3 cold, pin 1 to the shield
+# at both ends. Uses Neutrik connectors with part numbers for the BOM.
+
+metadata:
+  pn: CBL-XLR-3M
+  description: XLR3 male to female, balanced audio
+
+connectors:
+  MALE:
+    type: XLR3
+    subtype: male
+    pinlabels: [SHIELD, HOT, COLD]
+    manufacturer: Neutrik
+    mpn: "NC3MXX"
+  FEMALE:
+    type: XLR3
+    subtype: female
+    pinlabels: [SHIELD, HOT, COLD]
+    manufacturer: Neutrik
+    mpn: "NC3FXX"
+
+cables:
+  W1:
+    wirecount: 2
+    gauge: 24 AWG
+    colors: [RD, BK]           # hot, cold (twisted pair)
+    shield: true
+    length: 3.0
+
+connections:
+  -
+    - MALE: [2, 3]             # hot, cold
+    - W1: [1, 2]
+    - FEMALE: [2, 3]
+  -                            # shield to pin 1 at both ends
+    - MALE: 1
+    - W1: s
+    - FEMALE: 1

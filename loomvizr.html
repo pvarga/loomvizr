@@ -1,0 +1,2149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Loomvizr</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@viz-js/viz@3/lib/viz-standalone.js"></script>
+<style>
+  :root {
+    --bg:#0a0e13; --panel:#0e141c; --gutter-bg:#0b1017;
+    --line:#1b2530; --line-soft:#131b24;
+    --text:#c9d4e0; --text-dim:#5f6f80;
+    --copper:#e0913c; --copper-soft:#7a5228; --teal:#37c7b8; --red:#e05a4c;
+    --scroll:#1f2c38; --th-bg:#10171f;
+    --code-font:ui-monospace,"JetBrains Mono","SFMono-Regular","Cascadia Code",Menlo,Consolas,monospace;
+    --ui-font:"Segoe UI",system-ui,-apple-system,sans-serif;
+    --code-size:13px; --code-lh:20px; --pad-top:14px;
+  }
+  body.light {
+    --bg:#e9edf1; --panel:#ffffff; --gutter-bg:#f2f5f8;
+    --line:#d3dae1; --line-soft:#e6ebf0;
+    --text:#1f2a33; --text-dim:#68727d;
+    --copper:#b5701f; --copper-soft:#d3a061; --teal:#128577; --red:#c0392b;
+    --scroll:#c2ccd6; --th-bg:#eef2f6;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html,body { height:100%; }
+  body { background:var(--bg); color:var(--text); font-family:var(--ui-font); display:flex; flex-direction:column; overflow:hidden; }
+
+  header {
+    display:flex; align-items:center; justify-content:space-between;
+    padding:0 18px; height:52px; border-bottom:1px solid var(--line);
+    background:var(--panel); position:relative; flex:none;
+  }
+  header::after {
+    content:""; position:absolute; left:0; right:0; bottom:-1px; height:1px;
+    background:linear-gradient(90deg,transparent 0,var(--copper-soft) 12%,var(--copper) 18%,var(--copper-soft) 24%,transparent 34%,transparent 66%,var(--copper-soft) 76%,var(--copper) 82%,var(--copper-soft) 88%,transparent 100%);
+    opacity:.6;
+  }
+  .brand { display:flex; align-items:center; gap:11px; }
+  .node { width:12px; height:12px; border-radius:50%;
+    background:radial-gradient(circle at 35% 30%,#ffcf8f,var(--copper) 60%,#8a5a24);
+    box-shadow:0 0 0 3px rgba(224,145,60,.12),0 0 10px rgba(224,145,60,.35); }
+  .brand h1 { font-size:15px; font-weight:600; letter-spacing:.16em; text-transform:uppercase; }
+  .brand h1 span { color:var(--copper); }
+  .brand small { color:var(--text-dim); font-family:var(--code-font); font-size:11px; letter-spacing:.04em; padding-left:10px; margin-left:4px; border-left:1px solid var(--line); }
+
+  .controls { display:flex; align-items:center; gap:13px; }
+  .status { display:flex; align-items:center; gap:7px; font-family:var(--code-font); font-size:11.5px; color:var(--text-dim); letter-spacing:.03em; min-width:96px; }
+  .signal { width:8px; height:8px; border-radius:50%; background:var(--teal); box-shadow:0 0 8px var(--teal); }
+  .status.editing .signal { background:var(--copper); box-shadow:0 0 8px var(--copper); animation:blink .6s steps(2) infinite; }
+  .status.error .signal { background:var(--red); box-shadow:0 0 8px var(--red); }
+  .status.live .signal { animation:pulse 2s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:.35;} }
+  @keyframes blink { 50%{opacity:.25;} }
+
+  .btn { font-family:var(--code-font); font-size:11.5px; letter-spacing:.04em; color:var(--text-dim);
+    background:transparent; border:1px solid var(--line); border-radius:5px; padding:6px 11px; cursor:pointer;
+    transition:color .15s,border-color .15s,background .15s; }
+  .btn:hover { color:var(--text); border-color:var(--copper-soft); }
+  .btn:active { background:rgba(224,145,60,.08); }
+  .btn:focus-visible { outline:2px solid var(--copper); outline-offset:1px; }
+  .icon-btn { padding:6px 9px; font-size:13px; line-height:1; }
+
+  .menu-wrap { position:relative; display:inline-flex; }
+  .menu { position:absolute; top:calc(100% + 6px); left:0; min-width:224px; z-index:60;
+    background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:5px;
+    box-shadow:0 14px 34px rgba(0,0,0,.4); }
+  .menu[hidden] { display:none; }
+  .menu-item { display:flex; flex-direction:column; align-items:flex-start; gap:1px; width:100%;
+    text-align:left; background:transparent; border:none; border-radius:6px; padding:7px 10px; cursor:pointer; }
+  .menu-item b { font-family:var(--ui-font); font-size:12.5px; font-weight:600; color:var(--text); }
+  .menu-item span { font-family:var(--code-font); font-size:10px; color:var(--text-dim); }
+  .menu-item:hover, .menu-item:focus-visible { background:rgba(224,145,60,.12); outline:none; }
+  .menu-label { font-family:var(--code-font); font-size:9px; letter-spacing:.13em; text-transform:uppercase;
+    color:var(--text-dim); padding:9px 10px 4px; margin-top:4px; border-top:1px solid var(--line-soft); }
+
+  .workspace { flex:1; display:flex; min-height:0; }
+  .pane { display:flex; flex-direction:column; min-width:0; min-height:0; background:var(--panel); }
+  #editorPane { flex:0 0 46%; }
+  #previewPane { flex:1; border-left:1px solid var(--line); }
+
+  .pane-label { flex:none; height:32px; display:flex; align-items:center; gap:8px; padding:0 14px;
+    font-family:var(--code-font); font-size:10.5px; letter-spacing:.12em; text-transform:uppercase;
+    color:var(--text-dim); border-bottom:1px solid var(--line-soft); background:var(--gutter-bg); }
+  .pane-label .tick { color:var(--copper); }
+  .pane-label .meta { margin-left:auto; text-transform:none; letter-spacing:.02em; }
+
+  .editor { flex:1; display:flex; min-height:0; overflow:hidden; }
+  .gutter { flex:none; padding:var(--pad-top) 10px var(--pad-top) 14px; text-align:right;
+    font-family:var(--code-font); font-size:var(--code-size); line-height:var(--code-lh);
+    color:var(--text-dim); background:var(--gutter-bg); border-right:1px solid var(--line-soft);
+    overflow:hidden; user-select:none; -webkit-user-select:none; }
+  .gutter div { height:var(--code-lh); }
+  .gutter .active { color:var(--copper); }
+  .code-input { flex:1; resize:none; border:none; outline:none;
+    padding:var(--pad-top) 16px var(--pad-top) 14px; color:var(--text); background:transparent;
+    font-family:var(--code-font); font-size:var(--code-size); line-height:var(--code-lh);
+    white-space:pre; overflow:auto; tab-size:2; -moz-tab-size:2; caret-color:var(--copper); }
+  .code-input::selection { background:rgba(224,145,60,.25); }
+  .code-input::-webkit-scrollbar { width:11px; height:11px; }
+  .code-input::-webkit-scrollbar-thumb { background:var(--scroll); border-radius:6px; border:3px solid var(--panel); }
+  .code-input::-webkit-scrollbar-thumb:hover { background:var(--copper-soft); }
+
+  .divider { flex:none; width:6px; cursor:col-resize; background:var(--line); position:relative; transition:background .15s; }
+  .divider:hover,.divider.dragging { background:var(--copper-soft); }
+  .divider::before { content:""; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:2px; height:26px; background:var(--text-dim); border-radius:2px; opacity:.5; }
+
+  .preview-tools { display:flex; align-items:center; gap:4px; margin-left:auto; }
+  .zbtn { font-family:var(--code-font); font-size:12px; color:var(--text-dim); background:transparent;
+    border:1px solid var(--line); border-radius:4px; width:24px; height:22px; cursor:pointer; line-height:1;
+    display:flex; align-items:center; justify-content:center; }
+  .zbtn.wide { width:auto; padding:0 8px; letter-spacing:.06em; text-transform:uppercase; font-size:10px; }
+  .zbtn:hover { color:var(--text); border-color:var(--copper-soft); }
+  .zlevel { font-family:var(--code-font); font-size:10.5px; color:var(--text-dim); min-width:38px; text-align:center; }
+
+  .preview-body { flex:1; position:relative; min-height:0; background:#f6f7f8; }
+  .diagram-scroll { position:absolute; inset:0; overflow:auto; }
+  .diagram-scroll::-webkit-scrollbar { width:12px; height:12px; }
+  .diagram-scroll::-webkit-scrollbar-thumb { background:#cfd6de; border-radius:6px; border:3px solid #f6f7f8; }
+  .diagram { padding:24px; display:inline-block; min-width:100%; }
+  .diagram svg { display:block; }
+
+  .err-strip { position:absolute; left:0; right:0; top:0; z-index:5;
+    background:rgba(224,90,76,.94); color:#fff; font-family:var(--code-font); font-size:12px;
+    padding:8px 14px; border-bottom:1px solid #b8463a; white-space:pre-wrap; word-break:break-word;
+    box-shadow:0 4px 14px rgba(0,0,0,.25); display:none; }
+  .err-strip.show { display:block; }
+  .err-strip b { color:#ffe0da; font-weight:600; }
+
+  .overlay { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    flex-direction:column; gap:14px; color:var(--text-dim); font-family:var(--code-font); font-size:12px;
+    background:#f6f7f8; z-index:6; }
+  .overlay.hide { display:none; }
+  .spinner { width:26px; height:26px; border:2px solid #d5dce3; border-top-color:var(--copper); border-radius:50%; animation:spin .8s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+
+  .bom-panel { flex:none; display:flex; flex-direction:column; border-top:1px solid var(--line);
+    background:var(--panel); max-height:42%; min-height:34px; }
+  .bom-panel.collapsed .bom-scroll { display:none; }
+  .bom-panel.collapsed { max-height:34px; }
+  .bom-panel.empty { display:none; }
+  .bom-head { flex:none; display:flex; align-items:center; gap:8px; height:34px; padding:0 10px 0 12px;
+    background:var(--gutter-bg); }
+  .bom-toggle { display:flex; align-items:center; gap:8px; background:transparent; border:none; cursor:pointer;
+    font-family:var(--code-font); font-size:10.5px; letter-spacing:.12em; text-transform:uppercase; color:var(--text-dim); padding:0; }
+  .bom-toggle:hover { color:var(--text); }
+  .bom-toggle .chev { color:var(--copper); font-size:11px; transition:transform .15s; display:inline-block; }
+  .bom-panel.collapsed .chev { transform:rotate(-90deg); }
+  .bom-count { color:var(--text-dim); text-transform:none; letter-spacing:.02em; opacity:.7; }
+  #bomTsv { margin-left:auto; }
+  .bom-scroll { overflow:auto; flex:1; }
+  .bom-scroll::-webkit-scrollbar { width:11px; height:11px; }
+  .bom-scroll::-webkit-scrollbar-thumb { background:var(--scroll); border-radius:6px; border:3px solid var(--panel); }
+  table.bom { border-collapse:collapse; width:100%; font-family:var(--code-font); font-size:11.5px; color:var(--text); }
+  table.bom th { position:sticky; top:0; background:var(--th-bg); color:var(--copper); text-align:left; font-weight:600;
+    letter-spacing:.03em; padding:7px 12px; border-bottom:1px solid var(--copper-soft); white-space:nowrap; }
+  table.bom td { padding:6px 12px; border-bottom:1px solid var(--line-soft); vertical-align:top; }
+  table.bom tr:hover td { background:rgba(224,145,60,.05); }
+  table.bom td.bom_col_id, table.bom th.bom_col_id,
+  table.bom td.bom_col_qty, table.bom th.bom_col_qty { text-align:right; color:var(--text-dim); white-space:nowrap; }
+  table.bom td.bom_col_description { color:var(--text); }
+  table.bom a { color:var(--teal); text-decoration:none; }
+  table.bom a:hover { text-decoration:underline; }
+
+  /* ---- Guide drawer ---- */
+  .drawer-backdrop { position:fixed; inset:0; background:rgba(4,7,10,.55); opacity:0; pointer-events:none;
+    transition:opacity .2s; z-index:40; }
+  body.help-open .drawer-backdrop { opacity:1; pointer-events:auto; }
+  .drawer { position:fixed; top:0; right:0; bottom:0; width:min(460px,94vw); background:var(--panel);
+    border-left:1px solid var(--line); box-shadow:-16px 0 40px rgba(0,0,0,.4); transform:translateX(102%);
+    transition:transform .24s cubic-bezier(.4,0,.2,1); z-index:50; display:flex; flex-direction:column; }
+  body.help-open .drawer { transform:translateX(0); }
+  .drawer-head { flex:none; display:flex; align-items:center; justify-content:space-between; height:52px;
+    padding:0 12px 0 18px; border-bottom:1px solid var(--line); font-family:var(--code-font); font-size:12px;
+    letter-spacing:.14em; text-transform:uppercase; color:var(--text); }
+  .drawer-head .tick { color:var(--copper); margin-right:6px; }
+  .drawer-close { background:transparent; border:1px solid var(--line); color:var(--text-dim); width:30px; height:28px;
+    border-radius:5px; cursor:pointer; font-size:13px; }
+  .drawer-close:hover { color:var(--text); border-color:var(--copper-soft); }
+  .drawer-body { flex:1; overflow-y:auto; padding:6px 18px 40px; }
+  .drawer-body::-webkit-scrollbar { width:11px; }
+  .drawer-body::-webkit-scrollbar-thumb { background:var(--scroll); border-radius:6px; border:3px solid var(--panel); }
+  .lead { color:var(--text-dim); font-size:12.5px; line-height:1.65; margin:16px 0 8px; }
+  .lead b { color:var(--text); font-weight:600; }
+  .drawer a { color:var(--teal); text-decoration:none; }
+  .drawer a:hover { text-decoration:underline; }
+
+  .drawer details { border-bottom:1px solid var(--line-soft); }
+  .drawer summary { list-style:none; cursor:pointer; padding:13px 22px 13px 0; position:relative;
+    font-size:12.5px; font-weight:600; color:var(--text); letter-spacing:.01em; user-select:none; }
+  .drawer summary::-webkit-details-marker { display:none; }
+  .drawer summary::after { content:"+"; position:absolute; right:2px; top:50%; transform:translateY(-50%);
+    color:var(--copper); font-size:15px; font-family:var(--code-font); line-height:1; }
+  .drawer details[open] > summary::after { content:"\2212"; }
+  .drawer summary:hover { color:var(--copper); }
+  .drawer details p { color:var(--text-dim); font-size:12px; line-height:1.6; margin:0 0 10px; }
+  .drawer details p code, .lead code { background:#0b1017; border:1px solid var(--line-soft); border-radius:3px;
+    padding:1px 5px; font-family:var(--code-font); font-size:11px; color:var(--copper); }
+
+  .snippet { position:relative; margin:0 0 16px; }
+  .snippet pre { margin:0; background:var(--gutter-bg); border:1px solid var(--line); border-radius:7px;
+    padding:12px 14px; overflow-x:auto; }
+  .snippet code { font-family:var(--code-font); font-size:11.5px; line-height:1.55; color:var(--text);
+    white-space:pre; background:none; border:none; padding:0; }
+  .snippet pre::-webkit-scrollbar { height:9px; }
+  .snippet pre::-webkit-scrollbar-thumb { background:var(--scroll); border-radius:5px; }
+  .snippet .copy { position:absolute; top:8px; right:8px; font-family:var(--code-font); font-size:10px;
+    letter-spacing:.05em; text-transform:uppercase; color:var(--text-dim); background:var(--panel);
+    border:1px solid var(--line); border-radius:4px; padding:3px 8px; cursor:pointer; opacity:0; transition:opacity .15s,color .15s,border-color .15s; }
+  .snippet:hover .copy, .snippet .copy:focus-visible { opacity:1; }
+  .snippet .copy:hover { color:var(--copper); border-color:var(--copper-soft); }
+
+  .doc-bar { flex:none; display:flex; align-items:center; gap:16px; padding:0 18px; height:44px;
+    background:var(--panel); border-bottom:1px solid var(--line); }
+  .doc-field { display:flex; align-items:center; gap:9px; min-width:0; }
+  .doc-field.grow { flex:1; min-width:0; }
+  .doc-field > span { flex:none; font-family:var(--code-font); font-size:10px; letter-spacing:.1em;
+    text-transform:uppercase; color:var(--text-dim); }
+  .doc-field input { min-width:0; width:180px; background:var(--gutter-bg); border:1px solid var(--line);
+    border-radius:5px; color:var(--text); font-family:var(--code-font); font-size:12px; padding:6px 9px; outline:none;
+    transition:border-color .15s; }
+  .doc-field.grow input { width:100%; }
+  .doc-field input::placeholder { color:#455160; }
+  .doc-field input:focus { border-color:var(--copper); }
+  .doc-hint { flex:none; font-family:var(--code-font); font-size:10.5px; color:var(--text-dim); opacity:.75; }
+  .doc-hint code { color:var(--copper); }
+
+  /* ---- printable spec sheet ---- */
+  #printRoot { display:none; }
+  @media print {
+    @page { size: A4 landscape; margin: 12mm; }
+    html, body { overflow:visible !important; height:auto !important; background:#fff !important; }
+    body > *:not(#printRoot):not(script) { display:none !important; }
+    #printRoot { display:block !important; color:#111; font-family:var(--ui-font); }
+    * { -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; }
+
+    .ss-head { display:flex; justify-content:space-between; align-items:flex-start;
+      border-bottom:2px solid #111; padding-bottom:9px; margin-bottom:13px; }
+    .ss-eyebrow { font-size:8.5px; letter-spacing:.13em; text-transform:uppercase; color:#8a8a8a; }
+    .ss-pn { font-size:23px; font-weight:700; line-height:1.05; letter-spacing:-.01em; }
+    .ss-desc { font-size:12px; color:#333; margin-top:4px; max-width:62ch; }
+
+    .ss-diagram { text-align:center; margin:0 0 15px; break-inside:avoid; }
+    .ss-diagram svg { max-width:100%; max-height:130mm; width:auto; height:auto; display:block; margin:0 auto; }
+
+    .ss-bom-title { font-size:11px; font-weight:700; letter-spacing:.07em; text-transform:uppercase;
+      border-bottom:1px solid #111; padding-bottom:4px; margin:4px 0 7px; }
+    table.ss-bom { width:100%; border-collapse:collapse; font-size:9.5px; }
+    table.ss-bom thead { display:table-header-group; }
+    table.ss-bom th { background:#ededed; text-align:left; font-weight:700; }
+    table.ss-bom th, table.ss-bom td { border:1px solid #9a9a9a; padding:4px 7px; vertical-align:top; }
+    table.ss-bom td.c_id, table.ss-bom th.c_id, table.ss-bom td.c_qty, table.ss-bom th.c_qty { text-align:right; white-space:nowrap; }
+    table.ss-bom tr { break-inside:avoid; }
+
+    .ss-footer { margin-top:16px; padding-top:7px; border-top:1px solid #bbb; text-align:center;
+      font-size:8.5px; letter-spacing:.04em; color:#8a8a8a; }
+  }
+
+  @media (max-width:860px) {
+    .workspace { flex-direction:column; }
+    #editorPane,#previewPane { flex:1 1 50%; }
+    #previewPane { border-left:none; border-top:1px solid var(--line); }
+    .divider { display:none; }
+    .brand small { display:none; }
+    header { height:auto; flex-wrap:wrap; gap:8px; padding:8px 14px; }
+    .controls { flex-wrap:wrap; gap:8px; }
+    .doc-bar { height:auto; flex-wrap:wrap; gap:8px 14px; padding:8px 14px; }
+    .doc-field input { width:130px; }
+    .doc-hint { display:none; }
+  }
+  @media (prefers-reduced-motion:reduce) { .status .signal,.spinner { animation:none !important; } }
+</style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="node" aria-hidden="true"></span>
+      <h1>Loom<span>viz</span>r</h1>
+      <small>wireviz live editor</small>
+    </div>
+    <div class="controls">
+      <button class="btn icon-btn" id="themeBtn" title="Toggle light / dark" aria-label="Toggle light or dark theme" aria-pressed="false">☀</button>
+      <button class="btn" id="helpBtn" aria-haspopup="dialog">Guide</button>
+      <div class="status editing" id="status" role="status" aria-live="polite">
+        <span class="signal" aria-hidden="true"></span><span id="statusText">starting…</span>
+      </div>
+      <div class="menu-wrap">
+        <button class="btn" id="openBtn" aria-haspopup="true" aria-expanded="false">Open ▾</button>
+        <div class="menu" id="openMenu" role="menu" hidden>
+          <button class="menu-item" data-act="file" role="menuitem"><b>Open file…</b><span>Load a .yml from disk</span></button>
+          <div class="menu-label">Load an example</div>
+          <button class="menu-item" data-ex="basic" role="menuitem"><b>Basic</b><span>2-wire power cable</span></button>
+          <button class="menu-item" data-ex="intermediate" role="menuitem"><b>Intermediate</b><span>Shielded serial, part numbers</span></button>
+          <button class="menu-item" data-ex="advanced" role="menuitem"><b>Advanced</b><span>Automotive, Deutsch DT plugs</span></button>
+          <button class="menu-item" data-ex="daisychain" role="menuitem"><b>Daisy chain</b><span>WS2812 LED modules in series</span></button>
+        </div>
+      </div>
+      <input type="file" id="fileInput" accept=".yml,.yaml,.txt,text/yaml,text/plain" style="display:none">
+      <button class="btn" id="svgBtn">Download SVG</button>
+      <button class="btn" id="yamlBtn">Download YAML</button>
+      <button class="btn" id="specBtn">Spec Sheet</button>
+      <button class="btn" id="copyBtn">Copy</button>
+      <button class="btn" id="resetBtn">Reset</button>
+    </div>
+  </header>
+
+  <div class="doc-bar">
+    <label class="doc-field">
+      <span>Part no.</span>
+      <input id="docPn" type="text" placeholder="e.g. HRN-0042-A" autocomplete="off" spellcheck="false" aria-label="Harness part number">
+    </label>
+    <label class="doc-field grow">
+      <span>Description</span>
+      <input id="docDesc" type="text" placeholder="Short description of the loom" autocomplete="off" aria-label="Harness description">
+    </label>
+    <span class="doc-hint">renders as a title block · saved to <code>metadata</code></span>
+  </div>
+
+  <div class="workspace">
+    <section class="pane" id="editorPane" aria-label="WireViz YAML editor">
+      <div class="pane-label"><span class="tick">◆</span> harness.yml
+        <span class="meta" id="editorMeta">1 line · 0 chars</span>
+      </div>
+      <div class="editor">
+        <div class="gutter" id="gutter" aria-hidden="true"><div>1</div></div>
+        <textarea class="code-input" id="code" spellcheck="false" wrap="off"
+          autocapitalize="off" autocomplete="off" autocorrect="off"
+          aria-label="WireViz YAML source"></textarea>
+      </div>
+    </section>
+
+    <div class="divider" id="divider" role="separator" aria-orientation="vertical" aria-label="Resize panes" tabindex="0"></div>
+
+    <section class="pane" id="previewPane" aria-label="Harness diagram preview">
+      <div class="pane-label"><span class="tick">◆</span> diagram
+        <div class="preview-tools">
+          <button class="zbtn" id="zoomOut" title="Zoom out">&minus;</button>
+          <span class="zlevel" id="zoomLevel">100%</span>
+          <button class="zbtn" id="zoomIn" title="Zoom in">+</button>
+          <button class="zbtn wide" id="zoomFit" title="Fit to window">Fit</button>
+        </div>
+      </div>
+      <div class="preview-body">
+        <div class="err-strip" id="errStrip"></div>
+        <div class="diagram-scroll" id="diagramScroll"><div class="diagram" id="diagram"></div></div>
+        <div class="overlay" id="overlay"><div class="spinner"></div><div id="overlayText">Loading renderer…</div></div>
+      </div>
+      <div class="bom-panel" id="bomPanel">
+        <div class="bom-head">
+          <button class="bom-toggle" id="bomToggle" aria-expanded="true"><span class="chev">▾</span> Bill of materials <span class="bom-count" id="bomCount"></span></button>
+          <button class="zbtn wide" id="bomTsv" title="Download BOM as tab-separated values">TSV</button>
+        </div>
+        <div class="bom-scroll" id="bomScroll"><table class="bom" id="bomTable"></table></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="drawer" id="helpDrawer" role="dialog" aria-modal="true" aria-label="WireViz guide" aria-hidden="true">
+    <div class="drawer-head">
+      <span><span class="tick">◆</span> Guide</span>
+      <button class="drawer-close" id="helpClose" aria-label="Close guide">✕</button>
+    </div>
+    <div class="drawer-body">
+      <p class="lead">A WireViz file has three sections: <b>connectors</b>, <b>cables</b>, and <b>connections</b>. Edit the YAML on the left and the diagram plus bill of materials refresh after 600&nbsp;ms. The snippets below show one section at a time. Full syntax reference: <a href="https://github.com/wireviz/WireViz/blob/master/docs/syntax.md" target="_blank" rel="noopener noreferrer">wireviz/docs/syntax.md</a>.</p>
+
+      <details open>
+        <summary>Connectors</summary>
+        <p>Each connector needs pins. Give <code>pincount</code>, or a list of <code>pinlabels</code> (pin count is inferred). <code>type</code> and <code>subtype</code> are free text shown in the header.</p>
+        <div class="snippet"><button class="copy">Copy</button><pre><code>connectors:
+  X1:
+    type: D-Sub
+    subtype: male
+    pinlabels: [VCC, GND, TX, RX]</code></pre></div>
+      </details>
+
+      <details>
+        <summary>Cables &amp; wires</summary>
+        <p>Set <code>wirecount</code> with a <code>color_code</code> (DIN, IEC, TEL, T568A/B…), or list <code>colors</code> directly. <code>gauge</code> accepts <code>mm2</code> or <code>AWG</code>; <code>show_equiv: true</code> prints the conversion.</p>
+        <div class="snippet"><button class="copy">Copy</button><pre><code>cables:
+  W1:
+    wirecount: 4
+    gauge: 0.25 mm2
+    show_equiv: true
+    color_code: DIN
+    length: 0.5</code></pre></div>
+      </details>
+
+      <details>
+        <summary>Connections</summary>
+        <p>A connection set alternates connector → cable → connector. Items line up in parallel; <code>1-4</code> expands to a range. Reference pins by number or label, wires by number.</p>
+        <div class="snippet"><button class="copy">Copy</button><pre><code>connections:
+  - - X1: [1-4]
+    - W1: [1-4]
+    - X2: [1-4]</code></pre></div>
+      </details>
+
+      <details>
+        <summary>Colours</summary>
+        <p>Two-letter IEC codes: <code>BK RD OG YE GN BU VT GY WH BN</code> (plus PK, TQ, SL, CU…). Concatenate for stripes, e.g. <code>WHBU</code>. Use <code>color_mode</code> in options to switch labels to full names or hex.</p>
+        <div class="snippet"><button class="copy">Copy</button><pre><code>cables:
+  W1:
+    colors: [RD, BK, WHBU, GNYE]</code></pre></div>
+      </details>
+
+      <details>
+        <summary>Shields &amp; bundles</summary>
+        <p><code>shield: true</code> adds a shield you connect using wire id <code>s</code>. <code>category: bundle</code> renders a dashed outline and generates one BOM line per wire instead of one for the cable.</p>
+        <div class="snippet"><button class="copy">Copy</button><pre><code>cables:
+  W1:
+    wirecount: 3
+    color_code: DIN
+    shield: true
+  B1:
+    category: bundle
+    colors: [RD, BK, YE]</code></pre></div>
+      </details>
+
+      <details>
+        <summary>Part numbers &amp; BOM</summary>
+        <p>Any connector or cable can carry <code>pn</code>, <code>manufacturer</code>, <code>mpn</code>, <code>supplier</code>, and <code>spn</code>. Those columns appear in the BOM only when used. Quote numeric part numbers to keep leading zeros.</p>
+        <div class="snippet"><button class="copy">Copy</button><pre><code>connectors:
+  X1:
+    type: Molex KK 254
+    pincount: 4
+    manufacturer: Molex
+    mpn: "22013047"
+    supplier: Digikey
+    spn: "455-1119-ND"</code></pre></div>
+      </details>
+
+      <details>
+        <summary>Additional components</summary>
+        <p>Attach extra BOM items (crimps, screws, labels) to a part. <code>qty_multiplier</code> scales quantity: <code>pincount</code>/<code>populated</code> for connectors, <code>wirecount</code>/<code>length</code>/<code>terminations</code> for cables.</p>
+        <div class="snippet"><button class="copy">Copy</button><pre><code>connectors:
+  X1:
+    pincount: 4
+    additional_components:
+      - type: Crimp
+        qty_multiplier: populated
+        manufacturer: Molex
+        mpn: "0008500030"</code></pre></div>
+      </details>
+
+      <details>
+        <summary>Images</summary>
+        <p>Point <code>src</code> at a URL or a <code>data:</code> URI (browser file paths won't resolve). Optional <code>width</code>/<code>height</code> in px, plus a <code>caption</code>. Cross-origin images display but may not embed in a downloaded SVG.</p>
+        <div class="snippet"><button class="copy">Copy</button><pre><code>connectors:
+  X1:
+    pincount: 2
+    image:
+      src: https://upload.wikimedia.org/wikipedia/commons/3/30/RCA_Connector.jpg
+      width: 200
+      caption: Front view</code></pre></div>
+      </details>
+
+      <details>
+        <summary>Mates &amp; arrows</summary>
+        <p>Join connectors with arrows instead of a cable. Single arrows (<code>--</code>, <code>--&gt;</code>) mate pin-to-pin; double arrows (<code>==</code>, <code>==&gt;</code>) mate whole connectors.</p>
+        <div class="snippet"><button class="copy">Copy</button><pre><code>connections:
+  - - X1: [1-2]
+    - [--, --]
+    - X2: [1-2]
+  - - X1
+    - ==&gt;
+    - X2</code></pre></div>
+      </details>
+
+      <details>
+        <summary>Loops</summary>
+        <p>Short two pins on the same connector. Each loop is a pair of pin ids.</p>
+        <div class="snippet"><button class="copy">Copy</button><pre><code>connectors:
+  X1:
+    pincount: 4
+    loops: [[1, 4]]</code></pre></div>
+      </details>
+
+      <details>
+        <summary>Harness part number &amp; description</summary>
+        <p>Give the whole loom a part number and description via <code>metadata</code>. Loomvizr draws them as a title block on the diagram; the Part&nbsp;no. / Description boxes at the top edit these same fields. It stays WireViz-compatible: standard WireViz reads <code>metadata</code> for its HTML output.</p>
+        <div class="snippet"><button class="copy">Copy</button><pre><code>metadata:
+  pn: HRN-0042-A
+  description: RS-232 to Molex adapter loom, rev A
+  title: Optional heading above the part number</code></pre></div>
+      </details>
+
+      <details>
+        <summary>Options &amp; metadata</summary>
+        <p>Global settings and document info. <code>color_mode</code>: <code>SHORT</code>, <code>FULL</code>, <code>hex</code>, <code>ger</code> (upper/lowercase toggles case). Background colours accept the same colour codes.</p>
+        <div class="snippet"><button class="copy">Copy</button><pre><code>options:
+  color_mode: FULL
+  bgcolor: WH
+metadata:
+  title: My harness
+  description: Cable assembly rev A</code></pre></div>
+      </details>
+    </div>
+  </aside>
+
+  <div id="printRoot" aria-hidden="true"></div>
+
+<script>
+/* WireViz core, ported to JS from wireviz/WireViz (GPL-3.0).
+   Produces Graphviz DOT (HTML-like labels) from a parsed YAML object.
+   Scope: connectors, cables, wires/colors/shields, connections, simple
+   connectors, loops, and connector-to-connector / pin-to-pin mates (arrows).
+   Not ported: images, additional components, BOM, tweak. */
+(function (root) {
+  "use strict";
+
+  // ---------- colors ----------
+  var COLOR_CODES = {
+    DIN: ["WH","BN","GN","YE","GY","PK","BU","RD","BK","VT","GYPK","RDBU","WHGN","BNGN","WHYE","YEBN","WHGY","GYBN","WHPK","PKBN","WHBU","BNBU","WHRD","BNRD","WHBK","BNBK","GYGN","YEGY","PKGN","YEPK","GNBU","YEBU","GNRD","YERD","GNBK","YEBK","GYBU","PKBU","GYRD","PKRD","GYBK","PKBK","BUBK","RDBK","WHBNBK","YEGNBK","GYPKBK","RDBUBK","WHGNBK","BNGNBK","WHYEBK","YEBNBK","WHGYBK","GYBNBK","WHPKBK","PKBNBK","WHBUBK","BNBUBK","WHRDBK","BNRDBK"],
+    IEC: ["BN","RD","OG","YE","GN","BU","VT","GY","WH","BK"],
+    BW: ["BK","WH"],
+    TEL: ["BUWH","WHBU","OGWH","WHOG","GNWH","WHGN","BNWH","WHBN","SLWH","WHSL","BURD","RDBU","OGRD","RDOG","GNRD","RDGN","BNRD","RDBN","SLRD","RDSL","BUBK","BKBU","OGBK","BKOG","GNBK","BKGN","BNBK","BKBN","SLBK","BKSL","BUYE","YEBU","OGYE","YEOG","GNYE","YEGN","BNYE","YEBN","SLYE","YESL","BUVT","VTBU","OGVT","VTOG","GNVT","VTGN","BNVT","VTBN","SLVT","VTSL"],
+    TELALT: ["WHBU","BU","WHOG","OG","WHGN","GN","WHBN","BN","WHSL","SL","RDBU","BURD","RDOG","OGRD","RDGN","GNRD","RDBN","BNRD","RDSL","SLRD","BKBU","BUBK","BKOG","OGBK","BKGN","GNBK","BKBN","BNBK","BKSL","SLBK","YEBU","BUYE","YEOG","OGYE","YEGN","GNYE","YEBN","BNYE","YESL","SLYE","VTBU","BUVT","VTOG","OGVT","VTGN","GNVT","VTBN","BNVT","VTSL","SLVT"],
+    T568A: ["WHGN","GN","WHOG","BU","WHBU","OG","WHBN","BN"],
+    T568B: ["WHOG","OG","WHGN","BU","WHBU","GN","WHBN","BN"]
+  };
+  var _color_hex = {BK:"#000000",WH:"#ffffff",GY:"#999999",PK:"#ff66cc",RD:"#ff0000",OG:"#ff8000",YE:"#ffff00",OL:"#708000",GN:"#00ff00",TQ:"#00ffff",LB:"#a0dfff",BU:"#0066ff",VT:"#8000ff",BN:"#895956",BG:"#ceb673",IV:"#f5f0d0",SL:"#708090",CU:"#d6775e",SN:"#aaaaaa",SR:"#84878c",GD:"#ffcf80"};
+  var _color_full = {BK:"black",WH:"white",GY:"grey",PK:"pink",RD:"red",OG:"orange",YE:"yellow",OL:"olive green",GN:"green",TQ:"turquoise",LB:"light blue",BU:"blue",VT:"violet",BN:"brown",BG:"beige",IV:"ivory",SL:"slate",CU:"copper",SN:"tin",SR:"silver",GD:"gold"};
+  var _color_ger = {BK:"sw",WH:"ws",GY:"gr",PK:"rs",RD:"rt",OG:"or",YE:"ge",OL:"ol",GN:"gn",TQ:"tk",LB:"hb",BU:"bl",VT:"vi",BN:"br",BG:"bg",IV:"eb",SL:"si",CU:"ku",SN:"vz",SR:"ag",GD:"au"};
+  var color_default = "#ffffff";
+  var HEXD = "0123456789abcdefABCDEF";
+
+  function getColorHex(input, pad) {
+    var output;
+    if (input === null || input === undefined || input === "") return [color_default];
+    if (input[0] === "#") {
+      output = input.split(":");
+      for (var i = 0; i < output.length; i++) {
+        var c = output[i];
+        var ok = c[0] === "#";
+        for (var k = 1; k < c.length && ok; k++) if (HEXD.indexOf(c[k]) < 0) ok = false;
+        if (!ok) output[i] = color_default;
+      }
+    } else {
+      output = [];
+      for (var j = 0; j < input.length; j += 2) {
+        var key = input.substr(j, 2);
+        output.push(_color_hex.hasOwnProperty(key) ? _color_hex[key] : color_default);
+      }
+    }
+    if (output.length === 2) output = output.concat(output.slice(0, 1));
+    else if (pad && output.length === 1) output = [output[0], output[0], output[0]];
+    return output;
+  }
+
+  function getColorTranslation(translate, input) {
+    var out = [];
+    if (input[0] === "#") {
+      var parts = input.toLowerCase().split(":");
+      for (var i = 0; i < parts.length; i++) {
+        var h = parts[i], found = null;
+        for (var name in _color_hex) if (_color_hex[name].toLowerCase() === h) { found = translate[name]; break; }
+        out.push(found !== null ? found : "(" + parseInt(h.substr(1,2),16)+","+parseInt(h.substr(3,2),16)+","+parseInt(h.substr(5,2),16)+")");
+      }
+    } else {
+      for (var j = 0; j < input.length; j += 2) {
+        var key = input.substr(j, 2);
+        out.push(translate.hasOwnProperty(key) ? translate[key] : "??");
+      }
+    }
+    return out;
+  }
+
+  function translateColor(input, mode) {
+    if (input === "" || input === null || input === undefined) return "";
+    var upper = mode === mode.toUpperCase() && mode !== mode.toLowerCase();
+    var m = mode.toLowerCase(), out;
+    if (m === "full") out = getColorTranslation(_color_full, input).join("/");
+    else if (m === "hex") out = getColorHex(input, false).join(":");
+    else if (m === "ger") out = getColorTranslation(_color_ger, input).join("");
+    else if (m === "short") out = input;
+    else throw new Error("Unknown color mode");
+    return upper ? out.toUpperCase() : out.toLowerCase();
+  }
+
+  // Title-case a colour name for the BOM, e.g. "white/blue" -> "White/Blue".
+  function titleCaseColour(s){ return String(s).replace(/[a-z]+/g, function(w){ return w.charAt(0).toUpperCase() + w.slice(1); }); }
+  // Full wire-colour names for a cable, e.g. ["White","Brown","Green"].
+  function cableColourNames(cb){
+    var out = [];
+    for (var i = 0; i < cb.colors.length; i++){ if (cb.colors[i]) out.push(titleCaseColour(translateColor(cb.colors[i], "full"))); }
+    return out;
+  }
+
+  // ---------- helpers ----------
+  var AWG = {"0.09":"28","0.14":"26","0.25":"24","0.34":"22","0.5":"21","0.75":"20","1":"18","1.5":"16","2.5":"14","4":"12","6":"10","10":"8","16":"6","25":"4","35":"2","50":"1"};
+  var MM2 = {}; for (var kk in AWG) MM2[AWG[kk]] = kk;
+  function awgEquiv(mm2){ return AWG[String(mm2)] || "Unknown"; }
+  function mm2Equiv(awg){ return MM2[String(awg)] || "Unknown"; }
+
+  function expand(data) {
+    var out = [];
+    if (!Array.isArray(data)) data = [data];
+    for (var i = 0; i < data.length; i++) {
+      var e = String(data[i]);
+      if (e.indexOf("-") >= 0) {
+        var idx = e.indexOf("-");
+        var a = e.slice(0, idx), b = e.slice(idx + 1);
+        var ai = parseInt(a, 10), bi = parseInt(b, 10);
+        if (String(ai) === a.trim() && String(bi) === b.trim() && !isNaN(ai) && !isNaN(bi)) {
+          if (ai < bi) for (var x = ai; x <= bi; x++) out.push(x);
+          else if (ai > bi) for (var y = ai; y >= bi; y--) out.push(y);
+          else out.push(ai);
+          continue;
+        }
+      }
+      var n = parseInt(e, 10);
+      out.push(String(n) === e ? n : (isNaN(n) || String(data[i]).match(/[^0-9]/) ? isNumericStr(e) : e));
+      // simpler: int if pure int else string
+    }
+    // redo cleanly
+    return out;
+  }
+  function isNumericStr(e){ return e; }
+
+  // cleaner expand replacement
+  function expand2(data) {
+    var out = [];
+    if (!Array.isArray(data)) data = [data];
+    for (var i = 0; i < data.length; i++) {
+      var e = String(data[i]);
+      var m = e.match(/^(-?\d+)-(-?\d+)$/);
+      if (m) {
+        var a = parseInt(m[1], 10), b = parseInt(m[2], 10);
+        if (a < b) for (var x = a; x <= b; x++) out.push(x);
+        else if (a > b) for (var y = a; y >= b; y--) out.push(y);
+        else out.push(a);
+      } else if (/^-?\d+$/.test(e)) {
+        out.push(parseInt(e, 10));
+      } else {
+        out.push(e);
+      }
+    }
+    return out;
+  }
+
+  function isArrow(inp) { return /^\s*<?(?:-+|=+)>?\s*$/.test(String(inp)); }
+  function removeLinks(inp) { return typeof inp === "string" ? inp.replace(/<[aA] [^>]*>([^<]*)<\/[aA]>/g, "$1") : inp; }
+  function htmlLineBreaks(inp) { return typeof inp === "string" ? removeLinks(inp).replace(/\n/g, "<br />") : inp; }
+  function pnInfoString(header, name, number) {
+    number = (number !== null && number !== undefined) ? String(number).trim() : "";
+    if (name || number) return (name ? name : header) + (number ? ": " + number : "");
+    return null;
+  }
+  function htmlBgcolorAttr(color) { return color ? ' bgcolor="' + translateColor(color, "HEX") + '"' : ""; }
+  function htmlBgcolor(color, extra) { return color ? "<tdX" + htmlBgcolorAttr(color) + (extra || "") + ">" : ""; }
+  function htmlColorbar(color) { return color ? htmlBgcolor(color, ' width="4"') : null; }
+
+  function anyTruthy(row) { for (var i = 0; i < row.length; i++) if (row[i]) return true; return false; }
+
+  function nestedHtmlTable(rows, tableAttrs) {
+    var html = [];
+    html.push('<table border="0" cellspacing="0" cellpadding="0"' + (tableAttrs || "") + ">");
+    var numRows = 0;
+    for (var r = 0; r < rows.length; r++) {
+      var row = rows[r];
+      if (Array.isArray(row)) {
+        if (row.length > 0 && anyTruthy(row)) {
+          html.push(" <tr><td>");
+          html.push('  <table border="0" cellspacing="0" cellpadding="3" cellborder="1"><tr>');
+          for (var c = 0; c < row.length; c++) {
+            var cell = row[c];
+            if (cell !== null && cell !== undefined) {
+              html.push(('   <td balign="left">' + cell + "</td>").replace("><tdX", ""));
+            }
+          }
+          html.push("  </tr></table>");
+          html.push(" </td></tr>");
+          numRows++;
+        }
+      } else if (row !== null && row !== undefined) {
+        html.push(" <tr><td>");
+        html.push("  " + row);
+        html.push(" </td></tr>");
+        numRows++;
+      }
+    }
+    if (numRows === 0) html.push("<tr><td></td></tr>");
+    html.push("</table>");
+    return html;
+  }
+
+  // ---------- BOM / additional-component / image helpers ----------
+  function cleanWhitespace(v){ return typeof v === "string" ? v.split(/\s+/).join(" ").replace(/ ,/g, ",") : v; }
+  function makeList(v){ return Array.isArray(v) ? v : (v === null || v === undefined ? [] : [v]); }
+  function makeStr(v){ return makeList(v).map(function(x){ return String(x); }).join(", "); }
+  function indexIfList(v, i){ return Array.isArray(v) ? v[i] : v; }
+
+  var BOM_OPTIONAL = ["pn","manufacturer","mpn","supplier","spn"];
+  var BOM_KEY_COLS = ["description","unit"].concat(BOM_OPTIONAL);
+  var BOM_HEADERS = { pn:"P/N", mpn:"MPN", spn:"SPN" };
+
+  function optionalFields(part){ var o={}; for(var i=0;i<BOM_OPTIONAL.length;i++){ var f=BOM_OPTIONAL[i]; o[f]=(part[f]===undefined?null:part[f]); } return o; }
+  function bomEntryKey(entry){ return BOM_KEY_COLS.map(function(c){ return cleanWhitespace(makeStr(entry[c])); }); }
+  function keyStr(k){ return k.join("\u0000"); }
+
+  function normAddComp(item){
+    var a = (item && typeof item === "object") ? item : {};
+    var out = {
+      type: a.type !== undefined ? a.type : "",
+      subtype: a.subtype, manufacturer: a.manufacturer, mpn: a.mpn,
+      supplier: a.supplier, spn: a.spn, pn: a.pn,
+      qty: a.qty !== undefined ? a.qty : 1,
+      unit: a.unit, qty_multiplier: a.qty_multiplier, bgcolor: a.bgcolor
+    };
+    var t = String(out.type).replace(/\s+$/, "");
+    out.description = t + (out.subtype ? ", " + String(out.subtype).replace(/\s+$/, "") : "");
+    return out;
+  }
+
+  function getAdditionalComponentBom(component){
+    var out = [];
+    var list = component.additional_components || [];
+    for (var i = 0; i < list.length; i++){
+      var part = list[i];
+      var mult = component.getQtyMultiplier(part.qty_multiplier);
+      if (!mult) continue;
+      var e = { description: part.description, qty: part.qty * mult, unit: part.unit,
+                designators: component.show_name ? component.name : null };
+      var of = optionalFields(part); for (var k in of) e[k] = of[k];
+      out.push(e);
+    }
+    return out;
+  }
+
+  function generateBom(harness){
+    var opt = harness.options, entries = [], name;
+    for (name in harness.connectors){
+      var c = harness.connectors[name];
+      if (!c.ignore_in_bom){
+        var desc = "Connector"
+          + (c.type ? ", " + c.type : "")
+          + (c.subtype ? ", " + c.subtype : "")
+          + (c.show_pincount ? ", " + c.pincount + " pins" : "")
+          + (c.color ? ", " + translateColor(c.color, opt.color_mode) : "");
+        var e = { description: desc, designators: c.show_name ? c.name : null };
+        var of = optionalFields(c); for (var k in of) e[k] = of[k];
+        entries.push(e);
+      }
+      entries = entries.concat(getAdditionalComponentBom(c));
+    }
+    for (name in harness.cables){
+      var cb = harness.cables[name];
+      if (!cb.ignore_in_bom){
+        if (cb.category !== "bundle"){
+          var d = "Cable"
+            + (cb.type ? ", " + cb.type : "")
+            + (", " + cb.wirecount)
+            + (cb.gauge ? " x " + cb.gauge + " " + cb.gauge_unit : " wires")
+            + (cb.shield ? " shielded" : "")
+            + (cb.color ? ", " + translateColor(cb.color, opt.color_mode) : "");
+          var wnames = cableColourNames(cb);
+          if (wnames.length) d += " (" + wnames.join(", ") + ")";
+          var ec = { description: d, qty: cb.length, unit: cb.length_unit, designators: cb.show_name ? cb.name : null };
+          var ofc = optionalFields(cb); for (var kc in ofc) ec[kc] = ofc[kc];
+          entries.push(ec);
+        } else {
+          for (var ci = 0; ci < cb.colors.length; ci++){
+            var col = cb.colors[ci];
+            var dw = "Wire"
+              + (cb.type ? ", " + cb.type : "")
+              + (cb.gauge ? ", " + cb.gauge + " " + cb.gauge_unit : "")
+              + (col ? ", " + translateColor(col, opt.color_mode) : "");
+            var ew = { description: dw, qty: cb.length, unit: cb.length_unit, designators: cb.show_name ? cb.name : null };
+            var ofw = optionalFields(cb); for (var kw in ofw) ew[kw] = indexIfList(ofw[kw], ci);
+            entries.push(ew);
+          }
+        }
+      }
+      entries = entries.concat(getAdditionalComponentBom(cb));
+    }
+    entries = entries.concat(harness.additional_bom_items || []);
+
+    entries = entries.map(function(e){ var o = {}; for (var k in e) o[k] = cleanWhitespace(e[k]); return o; });
+
+    // group by key
+    var groups = {}, order = [];
+    entries.forEach(function(e){ var ks = keyStr(bomEntryKey(e)); if (!groups[ks]){ groups[ks] = []; order.push(ks); } groups[ks].push(e); });
+    order.sort();
+    var bom = [];
+    order.forEach(function(ks){
+      var g = groups[ks];
+      var designators = [];
+      var totalQty = 0;
+      g.forEach(function(e){ designators = designators.concat(makeList(e.designators)); totalQty += (e.qty === undefined ? 1 : Number(e.qty)); });
+      var uniq = {}; designators.forEach(function(d){ uniq[d] = 1; });
+      var dl = Object.keys(uniq).sort();
+      var out = {};
+      for (var k in g[0]) out[k] = g[0][k];
+      out.qty = (totalQty === Math.floor(totalQty)) ? Math.round(totalQty) : Math.round(totalQty * 1000) / 1000;
+      out.designators = dl;
+      bom.push(out);
+    });
+    return bom.map(function(entry, idx){ entry.id = idx + 1; return entry; });
+  }
+
+  function getBomIndex(bom, targetKey){
+    var t = keyStr(targetKey);
+    for (var i = 0; i < bom.length; i++) if (keyStr(bomEntryKey(bom[i])) === t) return bom[i].id;
+    return "?";
+  }
+
+  function bomList(bom){
+    var keys = ["id","description","qty","unit","designators"];
+    for (var i = 0; i < BOM_OPTIONAL.length; i++){
+      var f = BOM_OPTIONAL[i];
+      if (bom.some(function(e){ return e[f]; })) keys.push(f);
+    }
+    var header = keys.map(function(k){ return BOM_HEADERS[k] || (k.charAt(0).toUpperCase() + k.slice(1)); });
+    var rows = [header];
+    bom.forEach(function(e){ rows.push(keys.map(function(k){ return makeStr(e[k]); })); });
+    return rows;
+  }
+
+  function componentTableEntry(type, qty, unit, bgcolor, pn, manufacturer, mpn, supplier, spn){
+    var pnl = [ pnInfoString("P/N", null, pn), pnInfoString("MPN", manufacturer, mpn), pnInfoString("SPN", supplier, spn) ];
+    var out = "" + qty + (unit ? " " + unit : "") + " x " + type
+      + (pnl.some(Boolean) ? "<br/>" : "") + pnl.filter(Boolean).join(", ");
+    return '<table border="0" cellspacing="0" cellpadding="3" cellborder="1"' + htmlBgcolorAttr(bgcolor) + '><tr>\n'
+      + '   <td align="left" balign="left">' + htmlLineBreaks(out) + '</td>\n  </tr></table>';
+  }
+
+  function getAdditionalComponentTable(harness, component){
+    var rows = [];
+    var list = component.additional_components || [];
+    if (list.length){
+      rows.push(["Additional components"]);
+      for (var i = 0; i < list.length; i++){
+        var part = list[i];
+        var mult = component.getQtyMultiplier(part.qty_multiplier);
+        if (!mult) continue;
+        var qty = part.qty * mult;
+        if (harness.options.mini_bom_mode){
+          var keyEntry = { description: part.description, unit: part.unit, pn: part.pn, manufacturer: part.manufacturer, mpn: part.mpn, supplier: part.supplier, spn: part.spn };
+          var id = getBomIndex(harness.bom(), bomEntryKey(keyEntry));
+          rows.push([ componentTableEntry("#" + id + " (" + String(part.type).replace(/\s+$/, "") + ")", qty, part.unit, part.bgcolor) ]);
+        } else {
+          rows.push([ componentTableEntry(part.description, qty, part.unit, part.bgcolor, part.pn, part.manufacturer, part.mpn, part.supplier, part.spn) ]);
+        }
+      }
+    }
+    return rows;
+  }
+
+  function buildImage(img, resolver){
+    if (!img) return null;
+    if (typeof img === "string") img = { src: img };
+    var out = { src: img.src, scale: img.scale, width: img.width, height: img.height,
+                fixedsize: img.fixedsize, bgcolor: img.bgcolor, caption: img.caption };
+    var aspect = 1, natW = null;
+    if (resolver){
+      var r = resolver(out.src);
+      if (r){ if (r.name) out.src = r.name; if (r.aspect) aspect = r.aspect; if (r.naturalWidth) natW = r.naturalWidth; }
+    }
+    if (out.fixedsize === undefined || out.fixedsize === null)
+      out.fixedsize = !!((out.width || out.height) && (out.scale === undefined || out.scale === null));
+    if (out.scale === undefined || out.scale === null){
+      if (!out.width && !out.height) out.scale = "false";
+      else if (out.width && out.height) out.scale = "both";
+      else out.scale = "true";
+    }
+    // Browser: Graphviz needs concrete dimensions (it can't read pixels from disk here).
+    if (!out.width && !out.height){
+      out.width = Math.min(natW || 240, 320);
+      out.height = out.width / aspect;
+      out.fixedsize = true; out.scale = "both";
+    } else if (out.fixedsize){
+      if (out.height && !out.width) out.width = out.height * aspect;
+      else if (out.width && !out.height) out.height = out.width / aspect;
+    }
+    if (out.width) out.width = Math.round(out.width);
+    if (out.height) out.height = Math.round(out.height);
+    return out;
+  }
+
+  function htmlSizeAttr(image){
+    if (!image) return "";
+    return (image.width ? ' width="' + image.width + '"' : "")
+      + (image.height ? ' height="' + image.height + '"' : "")
+      + (image.fixedsize ? ' fixedsize="true"' : "");
+  }
+  function htmlImage(image){
+    if (!image) return null;
+    var html = htmlSizeAttr(image) + '><img scale="' + image.scale + '" src="' + image.src + '"/>';
+    if (image.fixedsize){
+      html = ">\n    <table border=\"0\" cellspacing=\"0\" cellborder=\"0\"><tr>\n     <td" + html + "</td>\n    </tr></table>\n   ";
+    }
+    return "<tdX" + (image.caption ? ' sides="TLR"' : "") + htmlBgcolorAttr(image.bgcolor) + html;
+  }
+  function htmlCaption(image){
+    return (image && image.caption) ? '<tdX sides="BLR"' + htmlBgcolorAttr(image.bgcolor) + ">" + htmlLineBreaks(image.caption) : null;
+  }
+
+  // Harness-level title block (part number + description), rendered as the graph
+  // label. Data comes from the WireViz-native `metadata` section, so the YAML
+  // stays compatible; standard WireViz surfaces these in its HTML output instead.
+  function htmlEscape(s){ return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+  function escLB(s){ return htmlEscape(removeLinks(s)).replace(/\n/g, "<br/>"); }
+  function titleBlockLabel(metadata){
+    metadata = metadata || {};
+    var pn = metadata.pn, title = metadata.title, desc = metadata.description;
+    if ((pn === undefined || pn === null || pn === "") &&
+        (title === undefined || title === null || title === "") &&
+        (desc === undefined || desc === null || desc === "")) return null;
+    var h = '<<table border="1" cellborder="0" cellspacing="0" cellpadding="6" bgcolor="#ffffff" color="#000000">';
+    if (title) h += '<tr><td align="left" balign="left"><font point-size="13"><b>' + escLB(title) + "</b></font></td></tr>";
+    if (pn) h += '<tr><td align="left" balign="left"><font color="#888888" point-size="9">PART NO.  </font><font point-size="15"><b>' + escLB(pn) + "</b></font></td></tr>";
+    if (desc) h += '<tr><td align="left" balign="left"><font point-size="10">' + escLB(desc) + "</font></td></tr>";
+    h += "</table>>";
+    return h;
+  }
+
+  // ---------- Connector ----------
+  function Connector(name, a, opt) {
+    a = a || {};
+    this.name = name;
+    this.type = a.type; this.subtype = a.subtype; this.color = a.color;
+    this.notes = a.notes;
+    this.pn = a.pn; this.manufacturer = a.manufacturer; this.mpn = a.mpn;
+    this.supplier = a.supplier; this.spn = a.spn;
+    this.style = a.style;
+    this.bgcolor = a.bgcolor; this.bgcolor_title = a.bgcolor_title;
+    this.show_name = a.show_name;
+    this.show_pincount = a.show_pincount;
+    this.hide_disconnected_pins = a.hide_disconnected_pins || false;
+    this.pincount = a.pincount;
+    this.pins = (a.pins || []).slice();
+    this.pinlabels = (a.pinlabels || []).slice();
+    this.pincolors = (a.pincolors || []).slice();
+    this.loops = (a.loops || []).map(function (l) { return l.slice(); });
+
+    this.ports_left = false; this.ports_right = false;
+    this.visible_pins = {};
+
+    if (this.style === "simple") {
+      if (this.pincount && this.pincount > 1) throw new Error("Connector " + name + ": Simple connectors may only have one pin");
+      this.pincount = 1;
+    }
+    if (!this.pincount) {
+      this.pincount = Math.max(this.pins.length, this.pinlabels.length, this.pincolors.length);
+      if (!this.pincount) throw new Error("Connector " + name + ": specify at least one of pincount, pins, pinlabels, pincolors");
+    }
+    if (!this.pins.length) { for (var i = 1; i <= this.pincount; i++) this.pins.push(i); }
+    if (this.show_name === null || this.show_name === undefined) this.show_name = String(name).substr(0, 2) !== "__";
+    if (this.show_pincount === null || this.show_pincount === undefined) this.show_pincount = this.style !== "simple";
+
+    this.ignore_in_bom = a.ignore_in_bom || false;
+    this.image = (a.image === undefined) ? null : a.image;
+    this.additional_components = (a.additional_components || []).map(normAddComp);
+  }
+  Connector.prototype.activatePin = function (pin, side) {
+    this.visible_pins[pin] = true;
+    if (side === "LEFT") this.ports_left = true;
+    else if (side === "RIGHT") this.ports_right = true;
+  };
+  Connector.prototype.getQtyMultiplier = function (m) {
+    if (!m) return 1;
+    if (m === "pincount") return this.pincount;
+    var pop = 0, k; for (k in this.visible_pins) if (this.visible_pins[k]) pop++;
+    if (m === "populated") return pop;
+    if (m === "unpopulated") return Math.max(0, this.pincount - pop);
+    throw new Error("invalid qty_multiplier for connector: " + m);
+  };
+
+  // ---------- Cable ----------
+  function Cable(name, a) {
+    a = a || {};
+    this.name = name;
+    this.category = a.category;
+    this.type = a.type;
+    this.gauge = a.gauge; this.gauge_unit = a.gauge_unit;
+    this.show_equiv = a.show_equiv || false;
+    this.length = (a.length === undefined || a.length === null) ? 0 : a.length;
+    this.length_unit = a.length_unit;
+    this.shield = (a.shield === undefined) ? false : a.shield;
+    this.color = a.color; this.notes = a.notes;
+    this.pn = a.pn; this.manufacturer = a.manufacturer; this.mpn = a.mpn;
+    this.supplier = a.supplier; this.spn = a.spn;
+    this.wirecount = a.wirecount;
+    this.colors = (a.colors || []).slice();
+    this.color_code = a.color_code;
+    this.wirelabels = (a.wirelabels || []).slice();
+    this.bgcolor = a.bgcolor; this.bgcolor_title = a.bgcolor_title;
+    this.show_name = a.show_name;
+    this.show_wirecount = (a.show_wirecount === undefined) ? true : a.show_wirecount;
+    this.show_wirenumbers = a.show_wirenumbers;
+    this.connections = [];
+
+    // gauge
+    if (typeof this.gauge === "string") {
+      var gparts = this.gauge.split(" ");
+      if (gparts.length !== 2 || isNaN(parseFloat(gparts[0]))) throw new Error("Cable " + name + " gauge must be number or 'number unit'");
+      this.gauge = gparts[0];
+      this.gauge_unit = gparts[1].toUpperCase() === gparts[1] ? gparts[1] : gparts[1].replace("mm2", "mm\u00B2");
+      if (gparts[1].indexOf("mm2") >= 0) this.gauge_unit = gparts[1].replace("mm2", "mm\u00B2");
+      else this.gauge_unit = gparts[1];
+    } else if (this.gauge !== undefined && this.gauge !== null) {
+      if (this.gauge_unit === undefined || this.gauge_unit === null) this.gauge_unit = "mm\u00B2";
+    }
+
+    // length
+    if (typeof this.length === "string") {
+      var lparts = this.length.split(" ");
+      var L = parseFloat(lparts[0]);
+      if (lparts.length !== 2 || isNaN(L)) throw new Error("Cable " + name + " length must be number or 'number unit'");
+      this.length = L; this.length_unit = lparts[1];
+    } else if (typeof this.length !== "number") {
+      throw new Error("Cable " + name + " length has a non-numeric value");
+    } else if (this.length_unit === undefined || this.length_unit === null) {
+      this.length_unit = "m";
+    }
+
+    // colors / wirecount
+    if (this.wirecount) {
+      if (this.colors.length) { /* keep */ }
+      else if (this.color_code) {
+        if (!COLOR_CODES[this.color_code]) throw new Error("Unknown color code");
+        this.colors = COLOR_CODES[this.color_code].slice();
+      } else {
+        this.colors = []; for (var w = 0; w < this.wirecount; w++) this.colors.push("");
+      }
+      if (this.wirecount > this.colors.length) {
+        var mult = Math.floor(this.wirecount / this.colors.length) + 1;
+        var base = this.colors.slice(); for (var mrep = 1; mrep < mult; mrep++) this.colors = this.colors.concat(base);
+      }
+      this.colors = this.colors.slice(0, this.wirecount);
+    } else {
+      if (!this.colors.length) throw new Error("Cable " + name + ": specify wirecount or colors");
+      this.wirecount = this.colors.length;
+    }
+
+    if (this.show_name === null || this.show_name === undefined) this.show_name = String(name).substr(0, 2) !== "__";
+    if (this.show_wirenumbers === null || this.show_wirenumbers === undefined) this.show_wirenumbers = this.category !== "bundle";
+
+    this.ignore_in_bom = a.ignore_in_bom || false;
+    this.image = (a.image === undefined) ? null : a.image;
+    this.additional_components = (a.additional_components || []).map(normAddComp);
+  }
+  Cable.prototype.getQtyMultiplier = function (m) {
+    if (!m) return 1;
+    if (m === "wirecount") return this.wirecount;
+    if (m === "terminations") return this.connections.length;
+    if (m === "length") return this.length;
+    if (m === "total_length") return this.length * this.wirecount;
+    throw new Error("invalid qty_multiplier for cable: " + m);
+  };
+  Cable.prototype.connect = function (from_name, from_pin, via_wire, to_name, to_pin) {
+    var fp = Array.isArray(from_pin) ? from_pin : [from_pin];
+    var vw = Array.isArray(via_wire) ? via_wire : [via_wire];
+    var tp = Array.isArray(to_pin) ? to_pin : [to_pin];
+    if (fp.length !== tp.length) throw new Error("from_pin/to_pin count mismatch");
+    for (var i = 0; i < fp.length; i++) {
+      this.connections.push({ from_name: from_name, from_pin: fp[i], via_port: vw[i], to_name: to_name, to_pin: tp[i] });
+    }
+  };
+
+  // ---------- Harness ----------
+  function Harness(options) {
+    this.options = options;
+    this.connectors = {};
+    this.cables = {};
+    this.mates = [];
+    this.additional_bom_items = [];
+    this.metadata = {};
+    this._bom = null;
+  }
+  Harness.prototype.bom = function () {
+    if (!this._bom) this._bom = generateBom(this);
+    return this._bom;
+  };
+  Harness.prototype.addConnector = function (name, a) { this.connectors[name] = new Connector(name, a); };
+  Harness.prototype.addCable = function (name, a) { this.cables[name] = new Cable(name, a); };
+  Harness.prototype.addMatePin = function (fn, fp, tn, tp, arrow) {
+    this.mates.push({ kind: "pin", from_name: fn, from_pin: fp, to_name: tn, to_pin: tp, shape: arrow });
+    this.connectors[fn].activatePin(fp, "RIGHT");
+    this.connectors[tn].activatePin(tp, "LEFT");
+  };
+  Harness.prototype.addMateComponent = function (fn, tn, arrow) {
+    this.mates.push({ kind: "component", from_name: fn, to_name: tn, shape: arrow });
+  };
+
+  Harness.prototype.connect = function (from_name, from_pin, via_name, via_wire, to_name, to_pin) {
+    var self = this;
+    [[from_name, from_pin], [to_name, to_pin]].forEach(function (pair) {
+      var name = pair[0], pin = pair[1];
+      if (name !== null && name !== undefined && self.connectors[name]) {
+        var conn = self.connectors[name];
+        var inLabels = conn.pinlabels.indexOf(pin) >= 0;
+        if (inLabels) {
+          var cnt = 0; for (var q = 0; q < conn.pinlabels.length; q++) if (conn.pinlabels[q] === pin) cnt++;
+          if (cnt > 1) throw new Error(name + ":" + pin + " defined more than once.");
+          var idx = conn.pinlabels.indexOf(pin);
+          var mapped = conn.pins[idx];
+          if (name === from_name) from_pin = mapped;
+          if (name === to_name) to_pin = mapped;
+        } else if (conn.pins.indexOf(pin) < 0) {
+          throw new Error(name + ":" + pin + " not found.");
+        }
+      }
+    });
+
+    if (this.cables[via_name]) {
+      var cable = this.cables[via_name];
+      if (cable.colors.indexOf(via_wire) >= 0) {
+        var ccount = 0; for (var z = 0; z < cable.colors.length; z++) if (cable.colors[z] === via_wire) ccount++;
+        if (ccount > 1) throw new Error(via_name + ":" + via_wire + " matches more than one wire.");
+        via_wire = cable.colors.indexOf(via_wire) + 1;
+      } else if (cable.wirelabels.indexOf(via_wire) >= 0) {
+        var lcount = 0; for (var z2 = 0; z2 < cable.wirelabels.length; z2++) if (cable.wirelabels[z2] === via_wire) lcount++;
+        if (lcount > 1) throw new Error(via_name + ":" + via_wire + " matches more than one wire.");
+        via_wire = cable.wirelabels.indexOf(via_wire) + 1;
+      }
+    }
+
+    this.cables[via_name].connect(from_name, from_pin, via_wire, to_name, to_pin);
+    if (this.connectors[from_name]) this.connectors[from_name].activatePin(from_pin, "RIGHT");
+    if (this.connectors[to_name]) this.connectors[to_name].activatePin(to_pin, "LEFT");
+  };
+
+  function esc(v) { return (v === null || v === undefined) ? v : v; }
+
+  Harness.prototype.createGraph = function () {
+    var opt = this.options;
+    var body = [];
+    body.push("graph {");
+    body.push('\tgraph [bgcolor="' + translateColor(opt.bgcolor, "HEX") + '" fontname=' + opt.fontname + ' nodesep=0.33 rankdir=LR ranksep=2]');
+    var tb = titleBlockLabel(this.metadata);
+    if (tb) body.push('\tgraph [label=' + tb + ' labelloc="t" labeljust="l" fontname=' + opt.fontname + ']');
+    body.push('\tnode [fillcolor="' + translateColor(opt.bgcolor_node, "HEX") + '" fontname=' + opt.fontname + ' height=0 margin=0 shape=none style=filled width=0]');
+    body.push('\tedge [fontname=' + opt.fontname + ' style=bold]');
+
+    var name;
+    // ----- connectors -----
+    for (name in this.connectors) {
+      var connector = this.connectors[name];
+      if (!(connector.ports_left || connector.ports_right)) connector.ports_left = true;
+
+      var rows = [
+        [ (connector.show_name ? (htmlBgcolor(connector.bgcolor_title) + removeLinks(connector.name)) : null) ],
+        [ pnInfoString("P/N", null, removeLinks(connector.pn)),
+          htmlLineBreaks(pnInfoString("MPN", connector.manufacturer, connector.mpn)),
+          htmlLineBreaks(pnInfoString("SPN", connector.supplier, connector.spn)) ],
+        [ htmlLineBreaks(connector.type),
+          htmlLineBreaks(connector.subtype),
+          connector.show_pincount ? (connector.pincount + "-pin") : null,
+          connector.color ? translateColor(connector.color, opt.color_mode) : null,
+          htmlColorbar(connector.color) ],
+        (connector.style !== "simple") ? "<!-- connector table -->" : null,
+        [ htmlImage(connector.image) ],
+        [ htmlCaption(connector.image) ]
+      ];
+      rows = rows.concat(getAdditionalComponentTable(this, connector));
+      rows.push([ htmlLineBreaks(connector.notes) ]);
+
+      var html = nestedHtmlTable(rows, htmlBgcolorAttr(connector.bgcolor));
+
+      if (connector.style !== "simple") {
+        var pinhtml = [];
+        pinhtml.push('<table border="0" cellspacing="0" cellpadding="3" cellborder="1">');
+        var maxlen = Math.max(connector.pins.length, connector.pinlabels.length, connector.pincolors.length);
+        for (var pi = 0; pi < maxlen; pi++) {
+          var pinname = connector.pins[pi];
+          var pinlabel = connector.pinlabels[pi];
+          var pincolor = connector.pincolors[pi];
+          if (connector.hide_disconnected_pins && !connector.visible_pins[pinname]) continue;
+          pinhtml.push("   <tr>");
+          if (connector.ports_left) pinhtml.push('    <td port="p' + (pi + 1) + 'l">' + pinname + "</td>");
+          if (pinlabel !== undefined && pinlabel !== null && pinlabel !== "") pinhtml.push("    <td>" + pinlabel + "</td>");
+          if (connector.pincolors.length) {
+            if (_color_hex.hasOwnProperty(pincolor)) {
+              pinhtml.push('    <td sides="tbl">' + translateColor(pincolor, opt.color_mode) + "</td>");
+              pinhtml.push('    <td sides="tbr">');
+              pinhtml.push('     <table border="0" cellborder="1"><tr>');
+              pinhtml.push('      <td bgcolor="' + translateColor(pincolor, "HEX") + '" width="8" height="8" fixedsize="true"></td>');
+              pinhtml.push('     </tr></table>');
+              pinhtml.push('    </td>');
+            } else {
+              pinhtml.push('    <td colspan="2"></td>');
+            }
+          }
+          if (connector.ports_right) pinhtml.push('    <td port="p' + (pi + 1) + 'r">' + pinname + "</td>");
+          pinhtml.push("   </tr>");
+        }
+        pinhtml.push("  </table>");
+        if (pinhtml.length === 2) pinhtml = ["<!-- all pins hidden -->"];
+        var joined = pinhtml.join("\n");
+        html = html.map(function (row) { return row.replace("<!-- connector table -->", joined); });
+      }
+
+      var labelStr = "<\n" + html.join("\n") + "\n>";
+      body.push("\t" + name + " [label=" + labelStr + ' fillcolor="' + translateColor(opt.bgcolor_connector, "HEX") + '" shape=box style=filled]');
+
+      if (connector.loops.length > 0) {
+        body.push('\tedge [color="#000000:#ffffff:#000000"]');
+        var loop_side, loop_dir;
+        if (connector.ports_left) { loop_side = "l"; loop_dir = "w"; }
+        else if (connector.ports_right) { loop_side = "r"; loop_dir = "e"; }
+        else throw new Error("No side for loops");
+        for (var li = 0; li < connector.loops.length; li++) {
+          var lp = connector.loops[li];
+          body.push("\t" + name + ":p" + lp[0] + loop_side + ":" + loop_dir + " -- " + name + ":p" + lp[1] + loop_side + ":" + loop_dir + ' [label=" "]');
+        }
+      }
+    }
+
+    // pad detection
+    var pad = false;
+    for (name in this.cables) {
+      var cbl = this.cables[name];
+      for (var ci = 0; ci < cbl.colors.length; ci++) if (String(cbl.colors[ci]).length > 2) { pad = true; break; }
+      if (pad) break;
+    }
+
+    // ----- cables -----
+    for (name in this.cables) {
+      var cable = this.cables[name];
+      var awg_fmt = "";
+      if (cable.show_equiv) {
+        if (cable.gauge_unit === "mm\u00B2") awg_fmt = " (" + awgEquiv(cable.gauge) + " AWG)";
+        else if (String(cable.gauge_unit).toUpperCase() === "AWG") awg_fmt = " (" + mm2Equiv(cable.gauge) + " mm\u00B2)";
+      }
+
+      var crows = [
+        [ (cable.show_name ? (htmlBgcolor(cable.bgcolor_title) + removeLinks(cable.name)) : null) ],
+        [ (!Array.isArray(cable.pn) ? pnInfoString("P/N", null, removeLinks(cable.pn)) : null),
+          htmlLineBreaks(pnInfoString("MPN", !Array.isArray(cable.manufacturer) ? cable.manufacturer : null, !Array.isArray(cable.mpn) ? cable.mpn : null)),
+          htmlLineBreaks(pnInfoString("SPN", !Array.isArray(cable.supplier) ? cable.supplier : null, !Array.isArray(cable.spn) ? cable.spn : null)) ],
+        [ htmlLineBreaks(cable.type),
+          cable.show_wirecount ? (cable.wirecount + "x") : null,
+          cable.gauge ? (cable.gauge + " " + cable.gauge_unit + awg_fmt) : null,
+          cable.shield ? "+ S" : null,
+          cable.length > 0 ? (cable.length + " " + cable.length_unit) : null,
+          cable.color ? translateColor(cable.color, opt.color_mode) : null,
+          htmlColorbar(cable.color) ],
+        "<!-- wire table -->",
+        [ htmlImage(cable.image) ],
+        [ htmlCaption(cable.image) ]
+      ];
+      crows = crows.concat(getAdditionalComponentTable(this, cable));
+      crows.push([ htmlLineBreaks(cable.notes) ]);
+
+      var chtml = nestedHtmlTable(crows, htmlBgcolorAttr(cable.bgcolor));
+
+      var wirehtml = [];
+      wirehtml.push('<table border="0" cellspacing="0" cellborder="0">');
+      wirehtml.push("   <tr><td>&nbsp;</td></tr>");
+
+      var wcount = Math.max(cable.colors.length, cable.wirelabels.length);
+      var shield_color_hex = null;
+      for (var i2 = 1; i2 <= wcount; i2++) {
+        var connection_color = cable.colors[i2 - 1];
+        var wirelabel = cable.wirelabels[i2 - 1];
+        wirehtml.push("   <tr>");
+        wirehtml.push("    <td><!-- " + i2 + "_in --></td>");
+        wirehtml.push("    <td>");
+        var wireinfo = [];
+        if (cable.show_wirenumbers) wireinfo.push(String(i2));
+        var colorstr = translateColor(connection_color === undefined ? "" : connection_color, opt.color_mode);
+        if (colorstr) wireinfo.push(colorstr);
+        if (cable.wirelabels.length) wireinfo.push(wirelabel !== undefined && wirelabel !== null ? wirelabel : "");
+        wirehtml.push("     " + wireinfo.join(":"));
+        wirehtml.push("    </td>");
+        wirehtml.push("    <td><!-- " + i2 + "_out --></td>");
+        wirehtml.push("   </tr>");
+
+        var bgcolors = ["#000000"].concat(getColorHex(connection_color, pad)).concat(["#000000"]);
+        wirehtml.push("   <tr>");
+        wirehtml.push('    <td colspan="3" border="0" cellspacing="0" cellpadding="0" port="w' + i2 + '" height="' + (2 * bgcolors.length) + '">');
+        wirehtml.push('     <table cellspacing="0" cellborder="0" border="0">');
+        var rev = bgcolors.slice().reverse();
+        for (var jj = 0; jj < rev.length; jj++) {
+          var bg = rev[jj] === "" ? color_default : rev[jj];
+          wirehtml.push('      <tr><td colspan="3" cellpadding="0" height="2" bgcolor="' + bg + '" border="0"></td></tr>');
+        }
+        wirehtml.push("     </table>");
+        wirehtml.push("    </td>");
+        wirehtml.push("   </tr>");
+      }
+
+      if (cable.shield) {
+        wirehtml.push("   <tr><td>&nbsp;</td></tr>");
+        wirehtml.push("   <tr>");
+        wirehtml.push("    <td><!-- s_in --></td>");
+        wirehtml.push("    <td>Shield</td>");
+        wirehtml.push("    <td><!-- s_out --></td>");
+        wirehtml.push("   </tr>");
+        var attributes;
+        if (typeof cable.shield === "string") {
+          shield_color_hex = getColorHex(cable.shield)[0];
+          attributes = 'height="6" bgcolor="' + shield_color_hex + '" border="2" sides="tb"';
+        } else {
+          attributes = 'height="2" bgcolor="#000000" border="0"';
+        }
+        wirehtml.push('   <tr><td colspan="3" cellpadding="0" ' + attributes + ' port="ws"></td></tr>');
+      }
+      wirehtml.push("   <tr><td>&nbsp;</td></tr>");
+      wirehtml.push("  </table>");
+
+      var wjoined = wirehtml.join("\n");
+      chtml = chtml.map(function (row) { return row.replace("<!-- wire table -->", wjoined); });
+
+      // connection edges
+      var edgeLines = [];
+      for (var cn = 0; cn < cable.connections.length; cn++) {
+        var connection = cable.connections[cn];
+        var edgeColor;
+        if (typeof connection.via_port === "number") {
+          edgeColor = ["#000000"].concat(getColorHex(cable.colors[connection.via_port - 1], pad)).concat(["#000000"]).join(":");
+        } else {
+          edgeColor = (typeof cable.shield === "string") ? ["#000000", shield_color_hex, "#000000"].join(":") : "#000000";
+        }
+        edgeLines.push('\tedge [color="' + edgeColor + '"]');
+        if (connection.from_pin !== null && connection.from_pin !== undefined) {
+          var fromConn = this.connectors[connection.from_name];
+          var fromIdx = fromConn.pins.indexOf(connection.from_pin);
+          var fromPort = fromConn.style !== "simple" ? (":p" + (fromIdx + 1) + "r") : "";
+          edgeLines.push("\t" + connection.from_name + fromPort + ":e -- " + cable.name + ":w" + connection.via_port + ":w");
+          var fromStr = "";
+          if (fromConn.show_name) {
+            var fi = [String(connection.from_name), String(connection.from_pin)];
+            if (fromConn.pinlabels.length) { var pl = fromConn.pinlabels[fromIdx]; if (pl) fi.push(pl); }
+            fromStr = fi.join(":");
+          }
+          chtml = chtml.map(function (row) { return row.replace("<!-- " + connection.via_port + "_in -->", fromStr); });
+        }
+        if (connection.to_pin !== null && connection.to_pin !== undefined) {
+          var toConn = this.connectors[connection.to_name];
+          var toIdx = toConn.pins.indexOf(connection.to_pin);
+          var toPort = toConn.style !== "simple" ? (":p" + (toIdx + 1) + "l") : "";
+          edgeLines.push("\t" + cable.name + ":w" + connection.via_port + ":e -- " + connection.to_name + toPort + ":w");
+          var toStr = "";
+          if (toConn.show_name) {
+            var ti = [String(connection.to_name), String(connection.to_pin)];
+            if (toConn.pinlabels.length) { var tl = toConn.pinlabels[toIdx]; if (tl) ti.push(tl); }
+            toStr = ti.join(":");
+          }
+          chtml = chtml.map(function (row) { return row.replace("<!-- " + connection.via_port + "_out -->", toStr); });
+        }
+      }
+      // clear any leftover in/out placeholders
+      chtml = chtml.map(function (row) { return row.replace(/<!-- \w+_(in|out) -->/g, ""); });
+
+      // emit edges then node (WireViz emits edges before the cable node)
+      for (var el = 0; el < edgeLines.length; el++) body.push(edgeLines[el]);
+
+      var style = cable.category === "bundle" ? "filled,dashed" : "filled";
+      var bgc = cable.category === "bundle" ? (opt.bgcolor_bundle) : (opt.bgcolor_cable);
+      var clabel = "<\n" + chtml.join("\n") + "\n>";
+      body.push("\t" + cable.name + " [label=" + clabel + ' fillcolor="' + translateColor(bgc, "HEX") + '" shape=box style="' + style + '"]');
+    }
+
+    // ----- mates -----
+    for (var mi = 0; mi < this.mates.length; mi++) {
+      var mate = this.mates[mi];
+      var dir;
+      if (mate.shape.slice(-1) === ">") dir = mate.shape[0] === "<" ? "both" : "forward";
+      else dir = mate.shape[0] === "<" ? "back" : "none";
+      var color = mate.kind === "pin" ? "#000000" : "#000000:#000000";
+      var fromConn2 = this.connectors[mate.from_name];
+      var toConn2 = this.connectors[mate.to_name];
+      var fromPort2 = "", toPort2 = "";
+      if (mate.kind === "pin" && fromConn2.style !== "simple") fromPort2 = ":p" + (fromConn2.pins.indexOf(mate.from_pin) + 1) + "r";
+      if (mate.kind === "pin" && toConn2.style !== "simple") toPort2 = ":p" + (toConn2.pins.indexOf(mate.to_pin) + 1) + "l";
+      body.push('\tedge [color="' + color + '" dir=' + dir + " style=dashed]");
+      body.push("\t" + mate.from_name + fromPort2 + ":e -- " + mate.to_name + toPort2 + ":w");
+    }
+
+    body.push("}");
+    return body.join("\n");
+  };
+
+  // ---------- parse ----------
+  function resolveDesignator(inp, sep, state) {
+    if (inp.indexOf(sep) >= 0) {
+      if (inp.split(sep).length - 1 > 1) throw new Error(inp + " - more than one separator");
+      var parts = inp.split(sep);
+      var template = parts[0], designator = parts[1];
+      if (designator === "") {
+        state.autogen[template] = (state.autogen[template] || 0) + 1;
+        designator = "__" + template + "_" + state.autogen[template];
+      }
+      state.desTmpl[designator] = template;
+      return [template, designator];
+    } else {
+      state.desTmpl[inp] = inp;
+      return [inp, inp];
+    }
+  }
+
+  function resolveMerge(node) {
+    if (Array.isArray(node)) return node.map(resolveMerge);
+    if (node && typeof node === "object") {
+      var out = {};
+      var merged = node["<<"];
+      if (merged !== undefined) {
+        var list = Array.isArray(merged) ? merged : [merged];
+        // earlier entries take precedence in YAML merge, so apply in reverse
+        for (var i = list.length - 1; i >= 0; i--) {
+          var m = resolveMerge(list[i]);
+          if (m && typeof m === "object") for (var mk in m) out[mk] = m[mk];
+        }
+      }
+      for (var k in node) {
+        if (k === "<<") continue;
+        out[k] = resolveMerge(node[k]);
+      }
+      return out;
+    }
+    return node;
+  }
+
+  function parse(yamlData) {
+    yamlData = resolveMerge(yamlData || {});
+    var metadata = yamlData.metadata || {};
+    var rawOpt = yamlData.options || {};
+    var options = {
+      bgcolor: rawOpt.bgcolor || "WH",
+      bgcolor_node: rawOpt.bgcolor_node || "WH",
+      color_mode: rawOpt.color_mode || "SHORT",
+      fontname: rawOpt.fontname || "arial",
+      mini_bom_mode: (rawOpt.mini_bom_mode === undefined) ? true : rawOpt.mini_bom_mode,
+      template_separator: rawOpt.template_separator || "."
+    };
+    options.bgcolor_connector = rawOpt.bgcolor_connector || options.bgcolor_node;
+    options.bgcolor_cable = rawOpt.bgcolor_cable || options.bgcolor_node;
+    options.bgcolor_bundle = rawOpt.bgcolor_bundle || options.bgcolor_cable;
+
+    var harness = new Harness(options);
+    harness.metadata = metadata;
+    harness.additional_bom_items = (yamlData.additional_bom_items || []).map(function (it) {
+      return {
+        description: it.description, qty: it.qty !== undefined ? it.qty : 1, unit: it.unit,
+        designators: it.designators, pn: it.pn, manufacturer: it.manufacturer,
+        mpn: it.mpn, supplier: it.supplier, spn: it.spn
+      };
+    });
+    var sep = options.template_separator;
+
+    var templateConnectors = yamlData.connectors || {};
+    var templateCables = yamlData.cables || {};
+    var connectionSets = yamlData.connections || [];
+
+    var state = { autogen: {}, desTmpl: {} };
+
+    // deep clone connection sets so we can mutate
+    connectionSets = JSON.parse(JSON.stringify(connectionSets));
+
+    var expectedType = null;
+    var altTypes = ["connector", "cable/arrow"];
+    function checkType(designator, actual) {
+      if (!expectedType) expectedType = actual;
+      if (actual !== expectedType) throw new Error('Expected ' + expectedType + ', but "' + designator + '" is ' + actual);
+    }
+    function alternateType() { expectedType = altTypes[1 - altTypes.indexOf(expectedType)]; }
+
+    for (var cs = 0; cs < connectionSets.length; cs++) {
+      var connectionSet = connectionSets[cs];
+
+      // connection count
+      var counts = [];
+      for (var e = 0; e < connectionSet.length; e++) {
+        var entry = connectionSet[e];
+        if (Array.isArray(entry)) counts.push(entry.length);
+        else if (entry && typeof entry === "object") {
+          var vv = entry[Object.keys(entry)[0]];
+          counts.push(expand2(vv).length);
+        }
+      }
+      var nonzero = counts.filter(function (c) { return c; });
+      var count = nonzero.length ? nonzero[0] : 1;
+      var uniq = {}; counts.forEach(function (c) { uniq[c] = 1; });
+      if (Object.keys(uniq).length > 1) throw new Error("All items in a connection set must reference the same number of connections");
+
+      // expand string entries
+      for (var e2 = 0; e2 < connectionSet.length; e2++) {
+        if (typeof connectionSet[e2] === "string") {
+          var arr = []; for (var r = 0; r < count; r++) arr.push(connectionSet[e2]);
+          connectionSet[e2] = arr;
+        }
+      }
+
+      // resolve designators
+      for (var e3 = 0; e3 < connectionSet.length; e3++) {
+        var ent = connectionSet[e3];
+        if (Array.isArray(ent)) {
+          for (var s = 0; s < ent.length; s++) {
+            var rd = resolveDesignator(String(ent[s]), sep, state);
+            connectionSet[e3][s] = rd[1];
+          }
+        } else if (ent && typeof ent === "object") {
+          var key = Object.keys(ent)[0];
+          var rd2 = resolveDesignator(key, sep, state);
+          var val = ent[key];
+          var newObj = {}; newObj[rd2[1]] = val;
+          connectionSet[e3] = newObj;
+        }
+      }
+
+      // expand pin lists -> list of {designator: pin}
+      for (var e4 = 0; e4 < connectionSet.length; e4++) {
+        var ent2 = connectionSet[e4];
+        if (Array.isArray(ent2)) {
+          var lst = []; for (var s2 = 0; s2 < ent2.length; s2++) { var o = {}; o[ent2[s2]] = 1; lst.push(o); }
+          connectionSet[e4] = lst;
+        } else if (ent2 && typeof ent2 === "object") {
+          var des = Object.keys(ent2)[0];
+          var pinlist = expand2(ent2[des]);
+          var lst2 = []; for (var p = 0; p < pinlist.length; p++) { var o2 = {}; o2[des] = pinlist[p]; lst2.push(o2); }
+          connectionSet[e4] = lst2;
+        }
+      }
+
+      // generate components
+      expectedType = null;
+      for (var g = 0; g < connectionSet.length; g++) {
+        var col = connectionSet[g];
+        for (var gi = 0; gi < col.length; gi++) {
+          var designator = Object.keys(col[gi])[0];
+          var template = state.desTmpl[designator];
+          if (harness.connectors[designator]) checkType(designator, "connector");
+          else if (templateConnectors[template]) { checkType(designator, "connector"); harness.addConnector(designator, templateConnectors[template]); }
+          else if (harness.cables[designator]) checkType(designator, "cable/arrow");
+          else if (templateCables[template]) { checkType(designator, "cable/arrow"); harness.addCable(designator, templateCables[template]); }
+          else if (isArrow(designator)) checkType(designator, "cable/arrow");
+          else throw new Error(template + " is an unknown template/designator/arrow.");
+        }
+        alternateType();
+      }
+
+      // transpose
+      var transposed = [];
+      for (var t = 0; t < count; t++) {
+        var rowT = [];
+        for (var cIdx = 0; cIdx < connectionSet.length; cIdx++) rowT.push(connectionSet[cIdx][t]);
+        transposed.push(rowT);
+      }
+
+      // connect
+      for (var ie = 0; ie < transposed.length; ie++) {
+        var row2 = transposed[ie];
+        for (var ii = 0; ii < row2.length; ii++) {
+          var item = row2[ii];
+          var des2 = Object.keys(item)[0];
+          if (harness.cables[des2]) {
+            var fromName, fromPin, toName, toPin;
+            if (ii === 0) { fromName = null; fromPin = null; }
+            else { var prev = row2[ii - 1]; fromName = Object.keys(prev)[0]; fromPin = prev[fromName]; }
+            var viaName = des2, viaPin = item[des2];
+            if (ii === row2.length - 1) { toName = null; toPin = null; }
+            else { var nxt = row2[ii + 1]; toName = Object.keys(nxt)[0]; toPin = nxt[toName]; }
+            harness.connect(fromName, fromPin, viaName, viaPin, toName, toPin);
+          } else if (isArrow(des2)) {
+            if (ii === 0) throw new Error("An arrow cannot be at the start of a connection set");
+            if (ii === row2.length - 1) throw new Error("An arrow cannot be at the end of a connection set");
+            var prevA = row2[ii - 1], nextA = row2[ii + 1];
+            var fN = Object.keys(prevA)[0], fP = prevA[fN];
+            var tN = Object.keys(nextA)[0], tP = nextA[tN];
+            if (des2.indexOf("-") >= 0) harness.addMatePin(fN, fP, tN, tP, des2);
+            else if (des2.indexOf("=") >= 0 && ie === 0) harness.addMateComponent(fN, tN, des2);
+          }
+        }
+      }
+    }
+
+    return harness;
+  }
+
+  // Resolve raw image specs on all components into Image objects, using an
+  // optional resolver(src) -> { aspect, naturalWidth } for browser preloading.
+  function resolveImages(harness, resolver) {
+    function doComp(c) { if (c.image) c.image = buildImage(c.image, resolver); }
+    var n;
+    for (n in harness.connectors) doComp(harness.connectors[n]);
+    for (n in harness.cables) doComp(harness.cables[n]);
+  }
+  // Collect the image list Graphviz needs to reserve layout space, deduped by src.
+  function collectVizImages(harness) {
+    var seen = {}, list = [];
+    function add(c) {
+      var im = c.image; if (!im || !im.src || seen[im.src]) return;
+      seen[im.src] = 1;
+      var e = { name: im.src };
+      if (im.width) e.width = im.width + "px";
+      if (im.height) e.height = im.height + "px";
+      list.push(e);
+    }
+    var n;
+    for (n in harness.connectors) add(harness.connectors[n]);
+    for (n in harness.cables) add(harness.cables[n]);
+    return list;
+  }
+  // Gather every image src referenced, before resolution (for preloading).
+  function listImageSrcs(harness) {
+    var out = [];
+    function grab(c) {
+      var im = c.image; if (!im) return;
+      out.push(typeof im === "string" ? im : im.src);
+    }
+    var n;
+    for (n in harness.connectors) grab(harness.connectors[n]);
+    for (n in harness.cables) grab(harness.cables[n]);
+    return out;
+  }
+
+  // Full build. resolver is optional (used in the browser to supply image sizes).
+  function build(yamlData, resolver) {
+    var harness = parse(yamlData);
+    resolveImages(harness, resolver);
+    var bom = harness.bom();
+    var dot = harness.createGraph();
+    return {
+      harness: harness,
+      dot: dot,
+      bom: bom,
+      bomList: bomList(bom),
+      vizImages: collectVizImages(harness),
+      metadata: harness.metadata
+    };
+  }
+
+  function wirevizToDot(yamlData) { return build(yamlData, null).dot; }
+
+  root.WireVizCore = {
+    wirevizToDot: wirevizToDot,
+    build: build,
+    parse: parse,
+    listImageSrcs: listImageSrcs,
+    translateColor: translateColor
+  };
+})(typeof window !== "undefined" ? window : (typeof global !== "undefined" ? global : this));
+
+</script>
+
+<script>
+(function () {
+  "use strict";
+  var REFRESH_MS = 600;
+
+  var code=document.getElementById("code"), gutter=document.getElementById("gutter");
+  var status=document.getElementById("status"), statusText=document.getElementById("statusText");
+  var editorMeta=document.getElementById("editorMeta");
+  var diagram=document.getElementById("diagram"), diagramScroll=document.getElementById("diagramScroll");
+  var errStrip=document.getElementById("errStrip");
+  var overlay=document.getElementById("overlay"), overlayText=document.getElementById("overlayText");
+  var copyBtn=document.getElementById("copyBtn"), resetBtn=document.getElementById("resetBtn"), svgBtn=document.getElementById("svgBtn");
+  var divider=document.getElementById("divider"), editorPane=document.getElementById("editorPane"), workspace=document.querySelector(".workspace");
+  var zoomIn=document.getElementById("zoomIn"), zoomOut=document.getElementById("zoomOut"), zoomFit=document.getElementById("zoomFit"), zoomLevel=document.getElementById("zoomLevel");
+
+  var SAMPLE = [
+    "# Loomvizr - a live editor for WireViz wiring harnesses.",
+    "# A file has three sections: connectors, cables, connections.",
+    "# Edit anything below; the diagram and BOM refresh after 600ms.",
+    "# Open the Guide (top right) for the full syntax.",
+    "",
+    "metadata:                # harness-level info (WireViz-compatible)",
+    "  pn: HRN-0042-A         # part number, drawn as a title block",
+    "  description: RS-232 to Molex adapter loom, rev A",
+    "",
+    "connectors:              # every plug / socket in the harness",
+    "  X1:                    # X1 is the designator (its unique name)",
+    "    type: D-Sub          # free-text part description, shown in the header",
+    "    subtype: female",
+    "    pinlabels: [DCD, RX, TX, DTR, GND, DSR, RTS, CTS, RI]  # 9 labels = 9 pins",
+    "  X2:",
+    "    type: Molex KK 254",
+    "    subtype: female",
+    "    pinlabels: [GND, RX, TX]                               # 3 pins",
+    "",
+    "cables:                  # the wire bundles that link connectors",
+    "  W1:",
+    "    wirecount: 3         # number of conductors",
+    "    gauge: 0.25 mm2      # cross-section (mm2 or AWG)",
+    "    length: 0.2          # metres; shown in the header and BOM",
+    "    color_code: DIN      # auto-colour the wires (DIN, IEC, TEL, T568A/B...)",
+    "    shield: true         # add a shield, wired below using wire id 's'",
+    "",
+    "connections:             # how pins and wires join up",
+    "  # A set alternates connector -> cable -> connector.",
+    "  # Positions line up in parallel: pin 5 to wire 1 to pin 1, and so on.",
+    "  -",
+    "    - X1: [5, 2, 3]      # pins on X1 (by number or label)",
+    "    - W1: [1, 2, 3]      # wires in W1",
+    "    - X2: [1, 3, 2]      # pins on X2",
+    "  # A second set: tie X1 pin 5 (GND) to the cable shield.",
+    "  -",
+    "    - X1: 5",
+    "    - W1: s"
+  ].join("\n");
+
+  // ---- line numbers ----
+  var lastLines=0;
+  function renderGutter(){
+    var n=code.value.split("\n").length;
+    if(n!==lastLines){ lastLines=n; var h=""; for(var i=1;i<=n;i++) h+="<div>"+i+"</div>"; gutter.innerHTML=h; }
+    highlightLine();
+  }
+  function highlightLine(){
+    var line=code.value.substr(0,code.selectionStart).split("\n").length;
+    var kids=gutter.children;
+    for(var i=0;i<kids.length;i++){ if(i===line-1) kids[i].classList.add("active"); else kids[i].classList.remove("active"); }
+  }
+  function updateMeta(){
+    var v=code.value, n=v.split("\n").length;
+    editorMeta.textContent=n+(n===1?" line · ":" lines · ")+v.length+" chars";
+  }
+  code.addEventListener("scroll",function(){ gutter.scrollTop=code.scrollTop; });
+
+  function setStatus(cls,text){ status.className="status "+cls; statusText.textContent=text; }
+
+  // ---- viz instance (memoized) ----
+  var vizPromise=null;
+  function getViz(){
+    if(!vizPromise){
+      if(typeof Viz==="undefined"||!Viz.instance) return Promise.reject(new Error("Renderer script did not load. Check your internet connection."));
+      vizPromise=Viz.instance();
+    }
+    return vizPromise;
+  }
+
+  // ---- error / diagram ----
+  function showError(kind,msg){
+    errStrip.innerHTML="<b>"+kind+"</b>  "+String(msg).replace(/&/g,"&amp;").replace(/</g,"&lt;");
+    errStrip.classList.add("show");
+    setStatus("error","error");
+  }
+  function clearError(){ errStrip.classList.remove("show"); }
+
+  var naturalW=0, naturalH=0, zoom=1, hasDiagram=false;
+  function setDiagram(svg){
+    diagram.innerHTML="";
+    // read intrinsic size from viewBox (Graphviz emits px units in the viewBox)
+    var vb=(svg.getAttribute("viewBox")||"").split(/\s+/).map(Number);
+    if(vb.length===4){ naturalW=vb[2]; naturalH=vb[3]; }
+    else { naturalW=parseFloat(svg.getAttribute("width"))||800; naturalH=parseFloat(svg.getAttribute("height"))||600; }
+    svg.removeAttribute("width"); svg.removeAttribute("height");
+    diagram.appendChild(svg);
+    hasDiagram=true;
+    applyZoom();
+  }
+  function applyZoom(){
+    var svg=diagram.querySelector("svg"); if(!svg) return;
+    svg.style.width=(naturalW*zoom)+"px";
+    svg.style.height=(naturalH*zoom)+"px";
+    zoomLevel.textContent=Math.round(zoom*100)+"%";
+  }
+  function fit(){
+    if(!hasDiagram||!naturalW) return;
+    var cw=diagramScroll.clientWidth-48, ch=diagramScroll.clientHeight-48;
+    zoom=Math.min(cw/naturalW, ch/naturalH, 1.6);
+    if(!isFinite(zoom)||zoom<=0) zoom=1;
+    applyZoom();
+    diagramScroll.scrollTo(0,0);
+  }
+  zoomIn.addEventListener("click",function(){ zoom=Math.min(zoom*1.25,8); applyZoom(); });
+  zoomOut.addEventListener("click",function(){ zoom=Math.max(zoom/1.25,0.1); applyZoom(); });
+  zoomFit.addEventListener("click",fit);
+
+  // ctrl/cmd + wheel to zoom over the diagram
+  diagramScroll.addEventListener("wheel",function(e){
+    if(!(e.ctrlKey||e.metaKey)) return;
+    e.preventDefault();
+    zoom=e.deltaY<0 ? Math.min(zoom*1.1,8) : Math.max(zoom/1.1,0.1);
+    applyZoom();
+  },{passive:false});
+
+  // ---- BOM ----
+  var bomPanel=document.getElementById("bomPanel"), bomTable=document.getElementById("bomTable");
+  var bomCount=document.getElementById("bomCount"), bomToggle=document.getElementById("bomToggle"), bomTsv=document.getElementById("bomTsv");
+  var lastBom=null, lastMeta={};
+  var ANCHOR=/<a\s+[^>]*href\s*=\s*"([^"]*)"[^>]*>(.*?)<\/a>/gi;
+  function appendCell(td,str){
+    str=(str===null||str===undefined)?"":String(str);
+    var last=0,m; ANCHOR.lastIndex=0;
+    while((m=ANCHOR.exec(str))){
+      if(m.index>last) td.appendChild(document.createTextNode(str.slice(last,m.index)));
+      var a=document.createElement("a"); a.href=m[1]; a.target="_blank"; a.rel="noopener noreferrer"; a.textContent=m[2];
+      td.appendChild(a); last=ANCHOR.lastIndex;
+    }
+    if(last<str.length) td.appendChild(document.createTextNode(str.slice(last)));
+  }
+  function renderBom(bomList){
+    lastBom=bomList;
+    bomTable.innerHTML="";
+    if(!bomList||bomList.length<2){ bomPanel.classList.add("empty"); bomCount.textContent=""; return; }
+    bomPanel.classList.remove("empty");
+    var header=bomList[0];
+    var thead=document.createElement("tr");
+    for(var i=0;i<header.length;i++){ var th=document.createElement("th"); th.className="bom_col_"+String(header[i]).toLowerCase(); th.textContent=header[i]; thead.appendChild(th); }
+    bomTable.appendChild(thead);
+    for(var r=1;r<bomList.length;r++){
+      var tr=document.createElement("tr");
+      for(var c=0;c<bomList[r].length;c++){ var td=document.createElement("td"); td.className="bom_col_"+String(header[c]).toLowerCase(); appendCell(td,bomList[r][c]); tr.appendChild(td); }
+      bomTable.appendChild(tr);
+    }
+    bomCount.textContent="· "+(bomList.length-1)+" item"+(bomList.length-1===1?"":"s");
+  }
+  bomToggle.addEventListener("click",function(){
+    var col=bomPanel.classList.toggle("collapsed");
+    bomToggle.setAttribute("aria-expanded", col?"false":"true");
+  });
+  // Output filename base: sanitized part number if set, else "harness".
+  function sanitizeName(s){
+    return String(s||"").trim()
+      .replace(/[\/\\:*?"<>|]+/g,"-")
+      .replace(/\s+/g," ")
+      .replace(/^[.\-\s]+|[.\-\s]+$/g,"");
+  }
+  function outputBase(){ return sanitizeName(docPn.value) || "harness"; }
+
+  bomTsv.addEventListener("click",function(){
+    if(!lastBom||lastBom.length<2) return;
+    var tsv=lastBom.map(function(row){ return row.map(function(v){ return String(v==null?"":v).replace(/<a\s+[^>]*href\s*=\s*"([^"]*)"[^>]*>(.*?)<\/a>/gi,"$2"); }).join("\t"); }).join("\n");
+    var blob=new Blob([tsv],{type:"text/tab-separated-values"});
+    var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=outputBase()+".bom.tsv";
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
+  });
+
+  // ---- image preloading (so Graphviz can reserve layout space) ----
+  function preloadImages(srcs){
+    var uniq=[]; var seen={};
+    for(var i=0;i<srcs.length;i++){ var s=srcs[i]; if(s&&!seen[s]){ seen[s]=1; uniq.push(s); } }
+    return Promise.all(uniq.map(function(src){
+      return new Promise(function(res){
+        var img=new Image(), done=false;
+        function finish(ok){ if(done) return; done=true; res({src:src, ok:ok, w:img.naturalWidth, h:img.naturalHeight}); }
+        img.onload=function(){ finish(true); }; img.onerror=function(){ finish(false); };
+        try { img.src=src; } catch(e){ finish(false); }
+        setTimeout(function(){ finish(false); }, 8000);
+      });
+    })).then(function(results){
+      var map={};
+      results.forEach(function(r){ if(r.ok && r.w>0){ map[r.src]={ aspect:r.w/r.h, naturalWidth:r.w }; } });
+      return map;
+    });
+  }
+
+  // ---- document fields: part number + description (stored in metadata) ----
+  var docPn=document.getElementById("docPn"), docDesc=document.getElementById("docDesc");
+
+  function findTopLevelBlock(lines,key){
+    for(var i=0;i<lines.length;i++){
+      if(new RegExp("^"+key+"\\s*:").test(lines[i])){
+        var j=i+1;
+        for(;j<lines.length;j++){ var l=lines[j]; if(l.trim()==="") continue; if(/^\s/.test(l)) continue; break; }
+        var end=j; while(end>i+1 && lines[end-1].trim()==="") end--;
+        return [i,end];
+      }
+    }
+    return null;
+  }
+  function metaBlockLines(meta){
+    var keys=Object.keys(meta); if(!keys.length) return [];
+    var dump=window.jsyaml.dump(meta,{indent:2,lineWidth:-1}).replace(/\n$/,"");
+    return ["metadata:"].concat(dump.split("\n").map(function(l){ return "  "+l; }));
+  }
+  function patchMetadata(text,fields){
+    var meta={};
+    try{ var d=window.jsyaml.load(text); if(d&&typeof d==="object"&&d.metadata&&typeof d.metadata==="object") meta=Object.assign({},d.metadata); }catch(e){}
+    var lines=text.split("\n");
+    var region=findTopLevelBlock(lines,"metadata");
+    if(region && Object.keys(meta).length===0){
+      try{ var blk=lines.slice(region[0],region[1]).join("\n"); var d2=window.jsyaml.load(blk); if(d2&&d2.metadata&&typeof d2.metadata==="object") meta=Object.assign({},d2.metadata);}catch(e){}
+    }
+    for(var k in fields){ var v=fields[k]; if(v===""||v==null) delete meta[k]; else meta[k]=v; }
+    var nl=metaBlockLines(meta);
+    if(region){ var before=lines.slice(0,region[0]), after=lines.slice(region[1]);
+      if(!nl.length) return before.concat(after).join("\n");
+      return before.concat(nl,after).join("\n");
+    }
+    if(!nl.length) return text;
+    return text.replace(/\s*$/,"")+"\n\n"+nl.join("\n")+"\n";
+  }
+  // Reflect parsed metadata into the boxes (skip a box the user is editing).
+  function populateDocFields(meta){
+    meta=meta||{};
+    if(document.activeElement!==docPn) docPn.value=(meta.pn==null?"":String(meta.pn));
+    if(document.activeElement!==docDesc) docDesc.value=(meta.description==null?"":String(meta.description));
+  }
+  function onDocFieldEdit(){
+    code.value=patchMetadata(code.value,{ pn:docPn.value.trim(), description:docDesc.value });
+    lastLines=0; renderGutter(); updateMeta(); schedule();
+  }
+  docPn.addEventListener("input",onDocFieldEdit);
+  docDesc.addEventListener("input",onDocFieldEdit);
+
+  // ---- render pipeline ----
+  function renderNow(){
+    var src=code.value, data;
+    try { data=window.jsyaml.load(src); }
+    catch(e){ showError("YAML error", (e && e.message)||e); return; }
+    if(data===undefined||data===null) data={};
+    if(typeof data!=="object"||Array.isArray(data)){ showError("YAML error","Top level must be a mapping (connectors / cables / connections)."); return; }
+
+    // resolve which images to preload (parse can also surface WireViz errors early)
+    var harness, srcs=[];
+    try { harness=window.WireVizCore.parse(data); srcs=window.WireVizCore.listImageSrcs(harness); }
+    catch(e){ showError("WireViz error",(e && e.message)||e); return; }
+
+    preloadImages(srcs).then(function(imgMap){
+      var out;
+      try { out=window.WireVizCore.build(data, function(s){ return imgMap[s]; }); }
+      catch(e){ showError("WireViz error",(e && e.message)||e); return; }
+
+      getViz().then(function(viz){
+        var svg;
+        try { svg=viz.renderSVGElement(out.dot, out.vizImages && out.vizImages.length ? { images: out.vizImages } : undefined); }
+        catch(e){ showError("Graphviz error",(e && e.message)||e); return; }
+        clearError();
+        var firstFit=!hasDiagram;
+        setDiagram(svg);
+        renderBom(out.bomList);
+        populateDocFields(out.metadata);
+        lastMeta=out.metadata||{};
+        if(firstFit) fit();
+        setStatus("live","live");
+      }).catch(function(e){ showError("Renderer error",(e && e.message)||e); });
+    });
+  }
+
+  var timer=null;
+  function schedule(){
+    setStatus("editing","editing…");
+    if(timer) clearTimeout(timer);
+    timer=setTimeout(renderNow,REFRESH_MS);
+  }
+
+  code.addEventListener("input",function(){ renderGutter(); updateMeta(); schedule(); });
+  ["keyup","click","focus"].forEach(function(ev){ code.addEventListener(ev,highlightLine); });
+  code.addEventListener("keydown",function(e){
+    if(e.key==="Tab"){ e.preventDefault(); var s=code.selectionStart,en=code.selectionEnd;
+      code.setRangeText("  ",s,en,"end"); renderGutter(); updateMeta(); schedule(); }
+  });
+
+  // ---- buttons ----
+  copyBtn.addEventListener("click",function(){
+    var done=function(){ var t=copyBtn.textContent; copyBtn.textContent="Copied"; setTimeout(function(){copyBtn.textContent=t;},1200); };
+    if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(code.value).then(done,fb); else fb();
+    function fb(){ code.select(); try{document.execCommand("copy");}catch(_){} code.setSelectionRange(code.value.length,code.value.length); done(); }
+  });
+  document.getElementById("yamlBtn").addEventListener("click",function(){
+    var blob=new Blob([code.value],{type:"text/yaml"});
+    var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=outputBase()+".yml";
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
+  });
+
+  // ---- printable spec sheet (landscape: diagram over BOM) ----
+  function stripAnchors(s){ return String(s==null?"":s).replace(/<a\s+[^>]*href\s*=\s*"[^"]*"[^>]*>(.*?)<\/a>/gi,"$1"); }
+  var printRoot=document.getElementById("printRoot");
+  function el(tag,cls,text){ var e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; }
+  function svgNaturalW(s){ var vb=(s.getAttribute("viewBox")||"").split(/\s+/).map(Number); return (vb.length===4&&vb[2])?vb[2]:(parseFloat(s.getAttribute("width"))||1000); }
+  function svgNaturalH(s){ var vb=(s.getAttribute("viewBox")||"").split(/\s+/).map(Number); return (vb.length===4&&vb[3])?vb[3]:(parseFloat(s.getAttribute("height"))||700); }
+
+  function composeSheet(svgNode){
+    printRoot.innerHTML="";
+
+    // header: part number + description (title block lives in the footer / not on diagram)
+    var head=el("div","ss-head"), tb=el("div","ss-titleblock");
+    tb.appendChild(el("div","ss-eyebrow","Part number"));
+    tb.appendChild(el("div","ss-pn", docPn.value.trim()||"—"));
+    if(docDesc.value.trim()) tb.appendChild(el("div","ss-desc",docDesc.value.trim()));
+    head.appendChild(tb);
+    printRoot.appendChild(head);
+
+    // diagram — natural size is kept on the element; the print CSS caps its
+    // height in mm so it always fits under the header instead of overflowing
+    // onto its own page (which left big gaps on multi-branch harnesses).
+    var dwrap=el("div","ss-diagram");
+    var clone=svgNode.cloneNode(true);
+    clone.setAttribute("width", svgNaturalW(svgNode));
+    clone.setAttribute("height", svgNaturalH(svgNode));
+    clone.removeAttribute("style");
+    dwrap.appendChild(clone); printRoot.appendChild(dwrap);
+
+    // BOM
+    if(lastBom&&lastBom.length>1){
+      printRoot.appendChild(el("div","ss-bom-title","Bill of materials"));
+      var table=el("table","ss-bom"), header=lastBom[0];
+      var thead=el("thead"), htr=el("tr");
+      for(var i=0;i<header.length;i++) htr.appendChild(el("th","c_"+String(header[i]).toLowerCase(),header[i]));
+      thead.appendChild(htr); table.appendChild(thead);
+      var tbody=el("tbody");
+      for(var r=1;r<lastBom.length;r++){ var tr=el("tr");
+        for(var c=0;c<lastBom[r].length;c++) tr.appendChild(el("td","c_"+String(header[c]).toLowerCase(),stripAnchors(lastBom[r][c])));
+        tbody.appendChild(tr); }
+      table.appendChild(tbody); printRoot.appendChild(table);
+    }
+
+    // footer: small text
+    var parts=[];
+    if(lastMeta.title) parts.push(String(lastMeta.title));
+    parts.push("Generated by Loomvizr");
+    parts.push(new Date().toLocaleDateString());
+    if(lastBom&&lastBom.length>1) parts.push((lastBom.length-1)+" BOM items");
+    printRoot.appendChild(el("div","ss-footer",parts.join("   \u00b7   ")));
+    return true;
+  }
+
+  // Regenerate the diagram without its embedded title block (it's duplicated by
+  // the sheet header), then compose. Falls back to the on-screen diagram.
+  function buildSpecSheet(){
+    var current=diagram.querySelector("svg");
+    if(!current){ showError("Nothing to print","Render a diagram first, then try Spec Sheet again."); return Promise.resolve(false); }
+    var data;
+    try { data=window.jsyaml.load(code.value); } catch(e){ return Promise.resolve(composeSheet(current)); }
+    if(!data||typeof data!=="object"||Array.isArray(data)) return Promise.resolve(composeSheet(current));
+
+    var clean=JSON.parse(JSON.stringify(data));
+    if(clean.metadata&&typeof clean.metadata==="object"){ delete clean.metadata.pn; delete clean.metadata.title; delete clean.metadata.description; }
+    var srcs=[]; try{ srcs=window.WireVizCore.listImageSrcs(window.WireVizCore.parse(clean)); }catch(e){ return Promise.resolve(composeSheet(current)); }
+
+    return preloadImages(srcs).then(function(map){
+      var out; try{ out=window.WireVizCore.build(clean,function(s){return map[s];}); }catch(e){ return composeSheet(current); }
+      return getViz().then(function(viz){
+        var clean_svg; try{ clean_svg=viz.renderSVGElement(out.dot, out.vizImages&&out.vizImages.length?{images:out.vizImages}:undefined); }catch(e){ return composeSheet(current); }
+        return composeSheet(clean_svg);
+      }).catch(function(){ return composeSheet(current); });
+    });
+  }
+  document.getElementById("specBtn").addEventListener("click",function(){
+    Promise.resolve(buildSpecSheet()).then(function(ok){ if(ok) window.print(); });
+  });
+  window.addEventListener("afterprint",function(){ printRoot.innerHTML=""; });
+  resetBtn.addEventListener("click",function(){ code.value=SAMPLE; lastLines=0; renderGutter(); updateMeta(); hasDiagram=false; renderNow(); code.focus(); });
+
+  // ---- Open menu: load a file or a built-in example ----
+  var EXAMPLES = {"basic":"# BASIC EXAMPLE - a single 2-wire power cable.\n# A WireViz file has three sections: connectors, cables, connections.\n\nmetadata:\n  pn: PWR-PIGTAIL-01\n  description: 12 V power pigtail\n\nconnectors:\n  BATT:                  # 'BATT' is the designator (unique name)\n    type: Ring terminal\n    pinlabels: [+12V, GND]\n  DEV:\n    type: JST XH\n    pinlabels: [V+, V-]\n\ncables:\n  W1:\n    wirecount: 2\n    gauge: 1.5 mm2\n    colors: [RD, BK]     # red = +12V, black = ground\n\nconnections:\n  -                      # one connection set\n    - BATT: [1, 2]       # pins 1,2 of BATT\n    - W1: [1, 2]         # wires 1,2 of W1\n    - DEV: [1, 2]        # pins 1,2 of DEV\n","intermediate":"# INTERMEDIATE EXAMPLE - a shielded serial cable with part numbers.\n# Part numbers on components fill in the bill of materials (BOM panel).\n\nmetadata:\n  pn: HRN-SER-24\n  description: RS-232 serial harness, DE-9 to 3-pin header\n\nconnectors:\n  X1:\n    type: D-Sub DE-9\n    subtype: female\n    pinlabels: [DCD, RXD, TXD, DTR, GND, DSR, RTS, CTS, RI]\n    manufacturer: Amphenol\n    mpn: \"L717SDE09S\"\n  X2:\n    type: Header 2.54mm\n    subtype: female\n    pinlabels: [GND, RXD, TXD]\n\ncables:\n  W1:\n    gauge: 0.25 mm2\n    length: 0.5\n    wirecount: 3\n    color_code: DIN       # auto-assign wire colours from a standard\n    shield: true          # shield is wired below using wire id 's'\n    manufacturer: Alpha Wire\n    mpn: \"5523\"\n\nconnections:\n  -\n    - X1: [5, 2, 3]       # GND, RXD, TXD  (pins by number)\n    - W1: [1, 2, 3]\n    - X2: [1, 3, 2]\n  -                       # second set: tie the shield to X1 pin 5 (GND)\n    - X1: 5\n    - W1: s\n","advanced":"# ADVANCED EXAMPLE - automotive sub-harness with Deutsch DT connectors.\n# Sealed DT plugs and receptacles: the contacts, wedgelocks and seals\n# all appear in the bill of materials via additional_components.\n\noptions:\n  color_mode: SHORT        # SHORT | FULL | hex\n\nmetadata:\n  pn: HRN-ENG-204\n  title: Engine bay sub-harness\n  description: ECU to coolant temp sensor and cooling fan solenoid\n\nconnectors:\n  ECU:\n    type: Deutsch DT04-6P           # 6-way receptacle (holds pin contacts)\n    subtype: grey\n    pinlabels: [SENS_5V, TEMP_SIG, SENS_GND, FAN_CTRL, FAN_12V, PWR_GND]\n    manufacturer: TE Deutsch\n    mpn: \"DT04-6P\"\n    additional_components:\n      - type: Size 16 pin contact\n        qty_multiplier: populated   # one contact per used cavity\n        manufacturer: TE Deutsch\n        mpn: \"0460-202-16141\"\n      - type: Wedgelock\n        manufacturer: TE Deutsch\n        mpn: \"W6P\"\n\n  TEMP:\n    type: Deutsch DT06-2S           # 2-way plug (holds socket contacts)\n    subtype: black\n    pinlabels: [SIG, GND]\n    manufacturer: TE Deutsch\n    mpn: \"DT06-2S\"\n    additional_components:\n      - type: Size 16 socket contact\n        qty_multiplier: populated\n        manufacturer: TE Deutsch\n        mpn: \"0462-201-16141\"\n      - type: Wedgelock\n        manufacturer: TE Deutsch\n        mpn: \"W2S\"\n\n  FAN:\n    type: Deutsch DT06-2S\n    subtype: grey\n    pinlabels: [CTRL, 12V]\n    manufacturer: TE Deutsch\n    mpn: \"DT06-2S\"\n    additional_components:\n      - type: Size 16 socket contact\n        qty_multiplier: populated\n        manufacturer: TE Deutsch\n        mpn: \"0462-201-16141\"\n      - type: Wedgelock\n        manufacturer: TE Deutsch\n        mpn: \"W2S\"\n\n  GND:\n    type: Ring terminal M6\n    pinlabels: [CHASSIS]\n\ncables:\n  W1:                        # coolant temp sensor circuit\n    wirecount: 2\n    gauge: 0.5 mm2           # approx 20 AWG TXL\n    colors: [WH, BK]\n    length: 0.8\n  W2:                        # cooling fan solenoid circuit\n    wirecount: 2\n    gauge: 1.0 mm2           # approx 18 AWG\n    colors: [GN, RD]\n    length: 1.1\n  W3:                        # chassis ground strap\n    wirecount: 1\n    gauge: 2.5 mm2           # approx 14 AWG\n    colors: [BK]\n    length: 0.3\n\nconnections:\n  -\n    - ECU: [2, 3]            # TEMP_SIG + SENS_GND\n    - W1: [1, 2]\n    - TEMP: [1, 2]\n  -\n    - ECU: [4, 5]            # FAN_CTRL + FAN_12V\n    - W2: [1, 2]\n    - FAN: [1, 2]\n  -\n    - ECU: 6                 # ground strap to chassis\n    - W3: 1\n    - GND: 1\n","daisychain":"# DAISY-CHAIN EXAMPLE - addressable LED modules (WS2812) wired in series.\n# Power (VCC/GND) buses through every module, while the data line hops\n# DOUT -> DIN down the chain. The give-away is that each module's VCC and\n# GND pins are reused across two connection sets: power comes in on one\n# cable and continues out on the next - that is the daisy chain.\n\nmetadata:\n  pn: HRN-LED-CHAIN\n  title: LED daisy chain\n  description: Controller driving three WS2812 modules in series\n\nconnectors:\n  CTRL:\n    type: Microcontroller\n    pinlabels: [5V, GND, DATA]\n  LED1:\n    type: WS2812B module\n    pinlabels: [VCC, GND, DIN, DOUT]   # DIN = data in, DOUT = data out\n  LED2:\n    type: WS2812B module\n    pinlabels: [VCC, GND, DIN, DOUT]\n  LED3:\n    type: WS2812B module\n    pinlabels: [VCC, GND, DIN, DOUT]\n\ncables:\n  W1:                        # controller -> first module\n    wirecount: 3\n    gauge: 0.25 mm2\n    colors: [RD, BK, GN]     # VCC, GND, DATA\n    length: 0.3\n  W2:                        # module 1 -> module 2\n    wirecount: 3\n    gauge: 0.25 mm2\n    colors: [RD, BK, GN]\n    length: 0.1\n  W3:                        # module 2 -> module 3\n    wirecount: 3\n    gauge: 0.25 mm2\n    colors: [RD, BK, GN]\n    length: 0.1\n\nconnections:\n  # The controller drives the first module.\n  -\n    - CTRL: [1, 2, 3]        # 5V, GND, DATA\n    - W1: [1, 2, 3]\n    - LED1: [1, 2, 3]        # VCC, GND, DIN\n  # Power passes straight through; DOUT feeds the next module's DIN.\n  -\n    - LED1: [1, 2, 4]        # VCC, GND, DOUT  (pins 1 & 2 reused = daisy chain)\n    - W2: [1, 2, 3]\n    - LED2: [1, 2, 3]        # VCC, GND, DIN\n  -\n    - LED2: [1, 2, 4]        # VCC, GND, DOUT\n    - W3: [1, 2, 3]\n    - LED3: [1, 2, 3]        # VCC, GND, DIN\n"};
+  var openBtn=document.getElementById("openBtn"), fileInput=document.getElementById("fileInput");
+  var openMenu=document.getElementById("openMenu");
+
+  function loadYaml(text){
+    code.value=String(text||"").replace(/\r\n/g,"\n");
+    lastLines=0; renderGutter(); updateMeta(); hasDiagram=false; renderNow();
+    code.scrollTop=0; code.focus();
+  }
+  function closeOpenMenu(){ openMenu.hidden=true; openBtn.setAttribute("aria-expanded","false"); }
+  openBtn.addEventListener("click",function(e){
+    e.stopPropagation();
+    var willOpen=openMenu.hidden; openMenu.hidden=!willOpen;
+    openBtn.setAttribute("aria-expanded", willOpen?"true":"false");
+  });
+  document.addEventListener("click",function(e){ if(!openMenu.hidden && !e.target.closest(".menu-wrap")) closeOpenMenu(); });
+  document.addEventListener("keydown",function(e){ if(e.key==="Escape") closeOpenMenu(); });
+  openMenu.addEventListener("click",function(e){
+    var it=e.target.closest(".menu-item"); if(!it) return;
+    closeOpenMenu();
+    if(it.getAttribute("data-act")==="file"){ fileInput.click(); return; }
+    var ex=it.getAttribute("data-ex");
+    if(ex && EXAMPLES[ex]!==undefined) loadYaml(EXAMPLES[ex]);
+  });
+
+  fileInput.addEventListener("change",function(){
+    var file=fileInput.files && fileInput.files[0]; if(!file) return;
+    var reader=new FileReader();
+    reader.onload=function(){ loadYaml(reader.result); };
+    reader.onerror=function(){ showError("File error","Could not read "+file.name); };
+    reader.readAsText(file);
+    fileInput.value=""; // allow re-opening the same file
+  });
+  svgBtn.addEventListener("click",function(){
+    var svg=diagram.querySelector("svg"); if(!svg){ return; }
+    var clone=svg.cloneNode(true);
+    clone.setAttribute("width",naturalW); clone.setAttribute("height",naturalH);
+    var xml='<?xml version="1.0" encoding="UTF-8"?>\n'+new XMLSerializer().serializeToString(clone);
+    var blob=new Blob([xml],{type:"image/svg+xml"});
+    var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=outputBase()+".svg";
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
+  });
+
+  // ---- divider ----
+  var dragging=false;
+  divider.addEventListener("pointerdown",function(e){ dragging=true; divider.classList.add("dragging"); divider.setPointerCapture(e.pointerId); document.body.style.userSelect="none"; });
+  divider.addEventListener("pointermove",function(e){
+    if(!dragging) return;
+    var r=workspace.getBoundingClientRect(); var pct=((e.clientX-r.left)/r.width)*100;
+    pct=Math.max(20,Math.min(80,pct)); editorPane.style.flex="0 0 "+pct+"%";
+  });
+  function endDrag(e){ if(!dragging) return; dragging=false; divider.classList.remove("dragging"); document.body.style.userSelect=""; try{divider.releasePointerCapture(e.pointerId);}catch(_){} }
+  divider.addEventListener("pointerup",endDrag); divider.addEventListener("pointercancel",endDrag);
+  divider.addEventListener("keydown",function(e){
+    var cur=editorPane.getBoundingClientRect().width, total=workspace.getBoundingClientRect().width, pct=(cur/total)*100;
+    if(e.key==="ArrowLeft") pct-=3; else if(e.key==="ArrowRight") pct+=3; else return;
+    e.preventDefault(); pct=Math.max(20,Math.min(80,pct)); editorPane.style.flex="0 0 "+pct+"%";
+  });
+
+  // ---- guide drawer ----
+  var helpBtn=document.getElementById("helpBtn"), helpClose=document.getElementById("helpClose");
+  var drawerBackdrop=document.getElementById("drawerBackdrop"), helpDrawer=document.getElementById("helpDrawer");
+  function openHelp(){ document.body.classList.add("help-open"); helpDrawer.setAttribute("aria-hidden","false"); helpClose.focus(); }
+  function closeHelp(){ document.body.classList.remove("help-open"); helpDrawer.setAttribute("aria-hidden","true"); helpBtn.focus(); }
+  helpBtn.addEventListener("click",openHelp);
+  helpClose.addEventListener("click",closeHelp);
+  drawerBackdrop.addEventListener("click",closeHelp);
+  document.addEventListener("keydown",function(e){ if(e.key==="Escape"&&document.body.classList.contains("help-open")) closeHelp(); });
+
+  // copy buttons inside snippets (event delegation)
+  helpDrawer.addEventListener("click",function(e){
+    var btn=e.target.closest ? e.target.closest(".copy") : null;
+    if(!btn) return;
+    var codeEl=btn.parentNode.querySelector("code");
+    var text=codeEl ? codeEl.textContent : "";
+    var done=function(){ btn.textContent="Copied"; setTimeout(function(){ btn.textContent="Copy"; },1200); };
+    if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done,done); else done();
+  });
+
+  // ---- theme toggle (dark by default) ----
+  var themeBtn=document.getElementById("themeBtn");
+  function setTheme(light){
+    document.body.classList.toggle("light", light);
+    themeBtn.textContent = light ? "\u263e" : "\u2600";   // moon when light, sun when dark
+    themeBtn.setAttribute("aria-pressed", light ? "true" : "false");
+    themeBtn.title = light ? "Switch to dark" : "Switch to light";
+  }
+  themeBtn.addEventListener("click",function(){ setTheme(!document.body.classList.contains("light")); });
+  setTheme(false);
+
+  // ---- boot ----
+  code.value=SAMPLE; renderGutter(); updateMeta();
+
+  function waitForLibs(tries){
+    var yamlOk=typeof window.jsyaml!=="undefined";
+    var vizOk=typeof Viz!=="undefined"&&Viz.instance;
+    if(yamlOk&&vizOk){
+      overlayText.textContent="Rendering…";
+      getViz().then(function(){ overlay.classList.add("hide"); renderNow(); })
+              .catch(function(e){ overlay.classList.add("hide"); showError("Renderer error",(e&&e.message)||e); });
+      return;
+    }
+    if(tries<=0){
+      overlay.classList.add("hide");
+      var missing = (!yamlOk?"js-yaml":"")+((!yamlOk&&!vizOk)?" and ":"")+(!vizOk?"the Graphviz renderer":"");
+      showError("Load error","Could not load "+missing+" from CDN. The editor needs an internet connection the first time it runs.");
+      return;
+    }
+    setTimeout(function(){ waitForLibs(tries-1); },150);
+  }
+  waitForLibs(80); // ~12s grace for WASM + CDN
+})();
+</script>
+</body>
+</html>
