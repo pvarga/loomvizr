@@ -37,6 +37,7 @@ Good for documenting a one-off custom cable, teaching the WireViz syntax, drafti
 - **Diagram controls**: zoom, fit-to-window, and pan.
 
 - **Printable spec sheet**, a landscape PDF (via the browser's print dialog) with the diagram over the BOM and a clean title block for easy documentation generation.
+- 
 ![alt text](readme-images/spec-sheet-preview-screenshot.png)
 ---
 
@@ -46,7 +47,8 @@ Good for documenting a one-off custom cable, teaching the WireViz syntax, drafti
 2. Open it in a browser (Chrome, Edge, Firefox, or Safari).
 3. Start editing, or pick a built-in example from **Open ▾**.
 
-> The first load fetches two small libraries (js-yaml and the Graphviz WASM renderer) from a CDN, so it needs an internet connection once; after that the browser caches them.If you want to use this in a commercial airlock situation just edit the paths and map the js files locally.
+> The first load fetches two small libraries (js-yaml and the Graphviz WASM renderer) from a CDN, so it needs an internet connection once; after that the browser caches them.
+> NOTE : If you want to use this in a commercial air gapped environment just edit the paths ,download and map the js files locally.
 > 
 Minimal example:
 
@@ -94,6 +96,7 @@ The repo ships a starter pack of commented `.yml` harnesses, from simple cables 
 | 11 | Quadcopter harness | 4-in-1 ESC, FC, motors, RX, GPS |
 | 12 | Fixed-wing UAV harness | power module, servos, ESC, RX, GPS, airspeed |
 
+
 ---
 
 ## How it works
@@ -126,8 +129,8 @@ Connectors (pins, pinlabels, pincolors, `type`/`subtype`, `simple` style, loops,
 
 ```
 loomvizr/
-├─ loomvizr.html        # the app — a single self-contained file
-├─ samples/             # commented starter harnesses (.yml)
+├─ index.html        # the app — a single self-contained file
+├─ loomvizr-samples/             # commented starter harnesses (.yml)
 │  ├─ 01-usb-c-to-usb-a.yml
 │  ├─ …
 │  └─ 12-fixed-wing-uav.yml
