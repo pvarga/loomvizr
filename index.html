@@ -1157,8 +1157,21 @@ metadata:
     var hasPositions = Object.keys(this.connectors).some(function (name) {
       return this.connectors[name].position !== null;
     }, this);
+    var connectorPositions = {};
+    var connectorDeltas = {};
+    if (layout) {
+      for (var layoutConnectorName in this.connectors) {
+        var autoPosition = layout.positions[layoutConnectorName];
+        if (!autoPosition) throw new Error("Auto layout omitted connector " + layoutConnectorName + ".");
+        var connector = this.connectors[layoutConnectorName];
+        var positionX = connector.position !== null ? Number(connector.position.x) / 100 * layout.width : autoPosition.x;
+        var positionY = connector.position !== null ? (100 - Number(connector.position.y)) / 100 * layout.height : autoPosition.y;
+        connectorPositions[layoutConnectorName] = { x: positionX, y: positionY };
+        connectorDeltas[layoutConnectorName] = { x: positionX - autoPosition.x, y: positionY - autoPosition.y };
+      }
+    }
     body.push("graph {");
-    body.push('\tgraph [bgcolor="' + translateColor(opt.bgcolor, "HEX") + '" fontname=' + opt.fontname + ' nodesep=0.33 rankdir=LR ranksep=2' + (hasPositions ? " layout=neato start=random" : "") + "]");
+    body.push('\tgraph [bgcolor="' + translateColor(opt.bgcolor, "HEX") + '" fontname=' + opt.fontname + ' nodesep=0.33 rankdir=LR ranksep=2' + (hasPositions ? " layout=neato start=random splines=true" : "") + "]");
     var tb = titleBlockLabel(this.metadata);
     if (tb) body.push('\tgraph [label=' + tb + ' labelloc="t" labeljust="l" fontname=' + opt.fontname + ']');
     body.push('\tnode [fillcolor="' + translateColor(opt.bgcolor_node, "HEX") + '" fontname=' + opt.fontname + ' height=0 margin=0 shape=none style=filled width=0]');
@@ -1236,11 +1249,8 @@ metadata:
       var labelStr = "<\n" + html.join("\n") + "\n>";
       var positionAttrs = "";
       if (layout) {
-        var autoPosition = layout.positions[name];
-        if (!autoPosition) throw new Error("Auto layout omitted connector " + name + ".");
-        var px = connector.position !== null ? Number(connector.position.x) / 100 * layout.width : autoPosition.x;
-        var py = connector.position !== null ? (100 - Number(connector.position.y)) / 100 * layout.height : autoPosition.y;
-        positionAttrs = ' pos="' + px + "," + py + '!" pin=true';
+        var positionedConnector = connectorPositions[name];
+        positionAttrs = ' pos="' + positionedConnector.x + "," + positionedConnector.y + '!" pin=true';
       } else if (connector.position !== null) {
         var positionScale = CONNECTOR_POSITION_CANVAS_SIZE / 100;
         var px = Number(connector.position.x) * positionScale;
@@ -1409,7 +1419,25 @@ metadata:
       if (layout) {
         var cablePosition = layout.positions[cable.name];
         if (!cablePosition) throw new Error("Auto layout omitted cable " + cable.name + ".");
-        cablePositionAttrs = ' pos="' + cablePosition.x + "," + cablePosition.y + '!" pin=true';
+        var connectedConnectorNames = [];
+        for (var connectionIndex = 0; connectionIndex < cable.connections.length; connectionIndex++) {
+          var cableConnection = cable.connections[connectionIndex];
+          var endpointNames = [cableConnection.from_name, cableConnection.to_name];
+          for (var endpointIndex = 0; endpointIndex < endpointNames.length; endpointIndex++) {
+            var endpointName = endpointNames[endpointIndex];
+            if (endpointName !== null && endpointName !== undefined && this.connectors[endpointName] &&
+                connectedConnectorNames.indexOf(endpointName) < 0) {
+              connectedConnectorNames.push(endpointName);
+            }
+          }
+        }
+        var cableX = cablePosition.x, cableY = cablePosition.y;
+        for (var connectedIndex = 0; connectedIndex < connectedConnectorNames.length; connectedIndex++) {
+          var connectorDelta = connectorDeltas[connectedConnectorNames[connectedIndex]];
+          cableX += connectorDelta.x / connectedConnectorNames.length;
+          cableY += connectorDelta.y / connectedConnectorNames.length;
+        }
+        cablePositionAttrs = ' pos="' + cableX + "," + cableY + '!" pin=true';
       }
       body.push("\t" + cable.name + " [label=" + clabel + ' fillcolor="' + translateColor(bgc, "HEX") + '" shape=box style="' + style + '"' + cablePositionAttrs + "]");
     }
