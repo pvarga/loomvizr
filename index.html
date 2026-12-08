@@ -380,7 +380,7 @@
 
       <details>
         <summary>Connector positions</summary>
-        <p>Click <b>Place</b> above the diagram and drag a connector. Loomvizr saves its center as normalized coordinates in the <code>positions</code> section (0-100, top-left origin). These coordinates are shared with WireViz.</p>
+        <p>Click <b>Place</b> above the diagram and drag a connector. Loomvizr saves its center as normalized coordinates in the <code>positions</code> section (0-100, top-left origin). The expanded layout area gives connectors more room, and these coordinates are shared with WireViz.</p>
         <div class="snippet"><button class="copy">Copy</button><pre><code>positions:
   X1:
     x: 20
@@ -532,6 +532,7 @@ metadata:
   "use strict";
 
   // ---------- colors ----------
+  var CONNECTOR_POSITION_CANVAS_SIZE = 20;
   var COLOR_CODES = {
     DIN: ["WH","BN","GN","YE","GY","PK","BU","RD","BK","VT","GYPK","RDBU","WHGN","BNGN","WHYE","YEBN","WHGY","GYBN","WHPK","PKBN","WHBU","BNBU","WHRD","BNRD","WHBK","BNBK","GYGN","YEGY","PKGN","YEPK","GNBU","YEBU","GNRD","YERD","GNBK","YEBK","GYBU","PKBU","GYRD","PKRD","GYBK","PKBK","BUBK","RDBK","WHBNBK","YEGNBK","GYPKBK","RDBUBK","WHGNBK","BNGNBK","WHYEBK","YEBNBK","WHGYBK","GYBNBK","WHPKBK","PKBNBK","WHBUBK","BNBUBK","WHRDBK","BNRDBK"],
     IEC: ["BN","RD","OG","YE","GN","BU","VT","GY","WH","BK"],
@@ -1167,8 +1168,8 @@ metadata:
       var suffix = 0;
       while (usedNames["__wireviz_position_canvas_top_left_" + suffix] ||
              usedNames["__wireviz_position_canvas_bottom_right_" + suffix]) suffix++;
-      body.push('\t__wireviz_position_canvas_top_left_' + suffix + ' [label="" shape=point width=0.01 height=0.01 color=transparent fillcolor=transparent fontcolor=transparent pos="0,10!" pin=true]');
-      body.push('\t__wireviz_position_canvas_bottom_right_' + suffix + ' [label="" shape=point width=0.01 height=0.01 color=transparent fillcolor=transparent fontcolor=transparent pos="10,0!" pin=true]');
+      body.push('\t__wireviz_position_canvas_top_left_' + suffix + ' [label="" shape=point width=0.01 height=0.01 color=transparent fillcolor=transparent fontcolor=transparent pos="0,' + CONNECTOR_POSITION_CANVAS_SIZE + '!" pin=true]');
+      body.push('\t__wireviz_position_canvas_bottom_right_' + suffix + ' [label="" shape=point width=0.01 height=0.01 color=transparent fillcolor=transparent fontcolor=transparent pos="' + CONNECTOR_POSITION_CANVAS_SIZE + ',0!" pin=true]');
     }
 
     var name;
@@ -1232,8 +1233,9 @@ metadata:
       var labelStr = "<\n" + html.join("\n") + "\n>";
       var positionAttrs = "";
       if (connector.position !== null) {
-        var px = Number(connector.position.x) / 10;
-        var py = (100 - Number(connector.position.y)) / 10;
+        var positionScale = CONNECTOR_POSITION_CANVAS_SIZE / 100;
+        var px = Number(connector.position.x) * positionScale;
+        var py = (100 - Number(connector.position.y)) * positionScale;
         positionAttrs = ' pos="' + px + "," + py + '!" pin=true';
       }
       body.push("\t" + name + " [label=" + labelStr + ' fillcolor="' + translateColor(opt.bgcolor_connector, "HEX") + '" shape=box style=filled' + positionAttrs + "]");
