@@ -1159,6 +1159,7 @@ metadata:
     }, this);
     var connectorPositions = {};
     var connectorDeltas = {};
+    var cablePositions = {};
     if (layout) {
       for (var layoutConnectorName in this.connectors) {
         var autoPosition = layout.positions[layoutConnectorName];
@@ -1168,6 +1169,30 @@ metadata:
         var positionY = connector.position !== null ? (100 - Number(connector.position.y)) / 100 * layout.height : autoPosition.y;
         connectorPositions[layoutConnectorName] = { x: positionX, y: positionY };
         connectorDeltas[layoutConnectorName] = { x: positionX - autoPosition.x, y: positionY - autoPosition.y };
+      }
+      for (var layoutCableName in this.cables) {
+        var layoutCable = this.cables[layoutCableName];
+        var autoCablePosition = layout.positions[layoutCableName];
+        if (!autoCablePosition) throw new Error("Auto layout omitted cable " + layoutCableName + ".");
+        var connectedNames = [];
+        for (var layoutConnectionIndex = 0; layoutConnectionIndex < layoutCable.connections.length; layoutConnectionIndex++) {
+          var layoutConnection = layoutCable.connections[layoutConnectionIndex];
+          var layoutEndpointNames = [layoutConnection.from_name, layoutConnection.to_name];
+          for (var layoutEndpointIndex = 0; layoutEndpointIndex < layoutEndpointNames.length; layoutEndpointIndex++) {
+            var layoutEndpointName = layoutEndpointNames[layoutEndpointIndex];
+            if (layoutEndpointName !== null && layoutEndpointName !== undefined && this.connectors[layoutEndpointName] &&
+                connectedNames.indexOf(layoutEndpointName) < 0) {
+              connectedNames.push(layoutEndpointName);
+            }
+          }
+        }
+        var cableX = autoCablePosition.x, cableY = autoCablePosition.y;
+        for (var connectedIndex = 0; connectedIndex < connectedNames.length; connectedIndex++) {
+          var delta = connectorDeltas[connectedNames[connectedIndex]];
+          cableX += delta.x / connectedNames.length;
+          cableY += delta.y / connectedNames.length;
+        }
+        cablePositions[layoutCableName] = { x: cableX, y: cableY };
       }
     }
     body.push("graph {");
@@ -1192,7 +1217,9 @@ metadata:
     // ----- connectors -----
     for (name in this.connectors) {
       var connector = this.connectors[name];
-      if (!(connector.ports_left || connector.ports_right)) connector.ports_left = true;
+      var portsLeft = connector.ports_left, portsRight = connector.ports_right;
+      if (layout) { portsLeft = true; portsRight = true; }
+      else if (!(portsLeft || portsRight)) { connector.ports_left = true; portsLeft = true; }
 
       var rows = [
         [ (connector.show_name ? (htmlBgcolor(connector.bgcolor_title) + removeLinks(connector.name)) : null) ],
@@ -1223,7 +1250,7 @@ metadata:
           var pincolor = connector.pincolors[pi];
           if (connector.hide_disconnected_pins && !connector.visible_pins[pinname]) continue;
           pinhtml.push("   <tr>");
-          if (connector.ports_left) pinhtml.push('    <td port="p' + (pi + 1) + 'l">' + pinname + "</td>");
+          if (portsLeft) pinhtml.push('    <td port="p' + (pi + 1) + 'l">' + pinname + "</td>");
           if (pinlabel !== undefined && pinlabel !== null && pinlabel !== "") pinhtml.push("    <td>" + pinlabel + "</td>");
           if (connector.pincolors.length) {
             if (_color_hex.hasOwnProperty(pincolor)) {
@@ -1237,7 +1264,7 @@ metadata:
               pinhtml.push('    <td colspan="2"></td>');
             }
           }
-          if (connector.ports_right) pinhtml.push('    <td port="p' + (pi + 1) + 'r">' + pinname + "</td>");
+          if (portsRight) pinhtml.push('    <td port="p' + (pi + 1) + 'r">' + pinname + "</td>");
           pinhtml.push("   </tr>");
         }
         pinhtml.push("  </table>");
@@ -1262,7 +1289,7 @@ metadata:
       if (connector.loops.length > 0) {
         body.push('\tedge [color="#000000:#ffffff:#000000"]');
         var loop_side, loop_dir;
-        if (connector.ports_left) { loop_side = "l"; loop_dir = "w"; }
+        if (connector.ports_left || (layout && !connector.ports_right)) { loop_side = "l"; loop_dir = "w"; }
         else if (connector.ports_right) { loop_side = "r"; loop_dir = "e"; }
         else throw new Error("No side for loops");
         for (var li = 0; li < connector.loops.length; li++) {
@@ -1372,6 +1399,7 @@ metadata:
       var edgeLines = [];
       for (var cn = 0; cn < cable.connections.length; cn++) {
         var connection = cable.connections[cn];
+        var cableX = layout ? cablePositions[cable.name].x : 0;
         var edgeColor;
         if (typeof connection.via_port === "number") {
           edgeColor = ["#000000"].concat(getColorHex(cable.colors[connection.via_port - 1], pad)).concat(["#000000"]).join(":");
@@ -1382,28 +1410,38 @@ metadata:
         if (connection.from_pin !== null && connection.from_pin !== undefined) {
           var fromConn = this.connectors[connection.from_name];
           var fromIdx = fromConn.pins.indexOf(connection.from_pin);
-          var fromPort = fromConn.style !== "simple" ? (":p" + (fromIdx + 1) + "r") : "";
-          edgeLines.push("\t" + connection.from_name + fromPort + ":e -- " + cable.name + ":w" + connection.via_port + ":w");
+          var fromIsLeft = !layout || connectorPositions[connection.from_name].x <= cableX;
+          var fromPortSide = fromIsLeft ? "r" : "l";
+          var fromCompass = fromIsLeft ? "e" : "w";
+          var cableCompass = fromIsLeft ? "w" : "e";
+          var fromPort = fromConn.style !== "simple" ? (":p" + (fromIdx + 1) + fromPortSide) : "";
+          edgeLines.push("\t" + connection.from_name + fromPort + ":" + fromCompass + " -- " + cable.name + ":w" + connection.via_port + ":" + cableCompass);
           var fromStr = "";
           if (fromConn.show_name) {
             var fi = [String(connection.from_name), String(connection.from_pin)];
             if (fromConn.pinlabels.length) { var pl = fromConn.pinlabels[fromIdx]; if (pl) fi.push(pl); }
             fromStr = fi.join(":");
           }
-          chtml = chtml.map(function (row) { return row.replace("<!-- " + connection.via_port + "_in -->", fromStr); });
+          var fromLabelSide = fromIsLeft ? "in" : "out";
+          chtml = chtml.map(function (row) { return row.replace("<!-- " + connection.via_port + "_" + fromLabelSide + " -->", fromStr); });
         }
         if (connection.to_pin !== null && connection.to_pin !== undefined) {
           var toConn = this.connectors[connection.to_name];
           var toIdx = toConn.pins.indexOf(connection.to_pin);
-          var toPort = toConn.style !== "simple" ? (":p" + (toIdx + 1) + "l") : "";
-          edgeLines.push("\t" + cable.name + ":w" + connection.via_port + ":e -- " + connection.to_name + toPort + ":w");
+          var toIsRight = !layout || connectorPositions[connection.to_name].x >= cableX;
+          var toPortSide = toIsRight ? "l" : "r";
+          var toCompass = toIsRight ? "w" : "e";
+          cableCompass = toIsRight ? "e" : "w";
+          var toPort = toConn.style !== "simple" ? (":p" + (toIdx + 1) + toPortSide) : "";
+          edgeLines.push("\t" + cable.name + ":w" + connection.via_port + ":" + cableCompass + " -- " + connection.to_name + toPort + ":" + toCompass);
           var toStr = "";
           if (toConn.show_name) {
             var ti = [String(connection.to_name), String(connection.to_pin)];
             if (toConn.pinlabels.length) { var tl = toConn.pinlabels[toIdx]; if (tl) ti.push(tl); }
             toStr = ti.join(":");
           }
-          chtml = chtml.map(function (row) { return row.replace("<!-- " + connection.via_port + "_out -->", toStr); });
+          var toLabelSide = toIsRight ? "out" : "in";
+          chtml = chtml.map(function (row) { return row.replace("<!-- " + connection.via_port + "_" + toLabelSide + " -->", toStr); });
         }
       }
       // clear any leftover in/out placeholders
@@ -1417,27 +1455,8 @@ metadata:
       var clabel = "<\n" + chtml.join("\n") + "\n>";
       var cablePositionAttrs = "";
       if (layout) {
-        var cablePosition = layout.positions[cable.name];
-        if (!cablePosition) throw new Error("Auto layout omitted cable " + cable.name + ".");
-        var connectedConnectorNames = [];
-        for (var connectionIndex = 0; connectionIndex < cable.connections.length; connectionIndex++) {
-          var cableConnection = cable.connections[connectionIndex];
-          var endpointNames = [cableConnection.from_name, cableConnection.to_name];
-          for (var endpointIndex = 0; endpointIndex < endpointNames.length; endpointIndex++) {
-            var endpointName = endpointNames[endpointIndex];
-            if (endpointName !== null && endpointName !== undefined && this.connectors[endpointName] &&
-                connectedConnectorNames.indexOf(endpointName) < 0) {
-              connectedConnectorNames.push(endpointName);
-            }
-          }
-        }
-        var cableX = cablePosition.x, cableY = cablePosition.y;
-        for (var connectedIndex = 0; connectedIndex < connectedConnectorNames.length; connectedIndex++) {
-          var connectorDelta = connectorDeltas[connectedConnectorNames[connectedIndex]];
-          cableX += connectorDelta.x / connectedConnectorNames.length;
-          cableY += connectorDelta.y / connectedConnectorNames.length;
-        }
-        cablePositionAttrs = ' pos="' + cableX + "," + cableY + '!" pin=true';
+        var positionedCable = cablePositions[cable.name];
+        cablePositionAttrs = ' pos="' + positionedCable.x + "," + positionedCable.y + '!" pin=true';
       }
       body.push("\t" + cable.name + " [label=" + clabel + ' fillcolor="' + translateColor(bgc, "HEX") + '" shape=box style="' + style + '"' + cablePositionAttrs + "]");
     }
@@ -1451,11 +1470,15 @@ metadata:
       var color = mate.kind === "pin" ? "#000000" : "#000000:#000000";
       var fromConn2 = this.connectors[mate.from_name];
       var toConn2 = this.connectors[mate.to_name];
+      var fromIsLeft2 = !layout || connectorPositions[mate.from_name].x <= connectorPositions[mate.to_name].x;
+      var toIsRight2 = !layout || connectorPositions[mate.to_name].x >= connectorPositions[mate.from_name].x;
+      var fromCompass2 = fromIsLeft2 ? "e" : "w";
+      var toCompass2 = toIsRight2 ? "w" : "e";
       var fromPort2 = "", toPort2 = "";
-      if (mate.kind === "pin" && fromConn2.style !== "simple") fromPort2 = ":p" + (fromConn2.pins.indexOf(mate.from_pin) + 1) + "r";
-      if (mate.kind === "pin" && toConn2.style !== "simple") toPort2 = ":p" + (toConn2.pins.indexOf(mate.to_pin) + 1) + "l";
+      if (mate.kind === "pin" && fromConn2.style !== "simple") fromPort2 = ":p" + (fromConn2.pins.indexOf(mate.from_pin) + 1) + (fromIsLeft2 ? "r" : "l");
+      if (mate.kind === "pin" && toConn2.style !== "simple") toPort2 = ":p" + (toConn2.pins.indexOf(mate.to_pin) + 1) + (toIsRight2 ? "l" : "r");
       body.push('\tedge [color="' + color + '" dir=' + dir + " style=dashed]");
-      body.push("\t" + mate.from_name + fromPort2 + ":e -- " + mate.to_name + toPort2 + ":w");
+      body.push("\t" + mate.from_name + fromPort2 + ":" + fromCompass2 + " -- " + mate.to_name + toPort2 + ":" + toCompass2);
     }
 
     body.push("}");
