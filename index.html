@@ -1149,14 +1149,16 @@ metadata:
 
   function esc(v) { return (v === null || v === undefined) ? v : v; }
 
-  Harness.prototype.createGraph = function () {
+  Harness.prototype.createGraph = function (layout) {
     var opt = this.options;
     var body = [];
+    var layoutWidth = layout ? layout.width : CONNECTOR_POSITION_CANVAS_SIZE;
+    var layoutHeight = layout ? layout.height : CONNECTOR_POSITION_CANVAS_SIZE;
     var hasPositions = Object.keys(this.connectors).some(function (name) {
       return this.connectors[name].position !== null;
     }, this);
     body.push("graph {");
-    body.push('\tgraph [bgcolor="' + translateColor(opt.bgcolor, "HEX") + '" fontname=' + opt.fontname + ' nodesep=0.33 rankdir=LR ranksep=2' + (hasPositions ? " layout=neato" : "") + "]");
+    body.push('\tgraph [bgcolor="' + translateColor(opt.bgcolor, "HEX") + '" fontname=' + opt.fontname + ' nodesep=0.33 rankdir=LR ranksep=2' + (hasPositions ? " layout=neato start=random" : "") + "]");
     var tb = titleBlockLabel(this.metadata);
     if (tb) body.push('\tgraph [label=' + tb + ' labelloc="t" labeljust="l" fontname=' + opt.fontname + ']');
     body.push('\tnode [fillcolor="' + translateColor(opt.bgcolor_node, "HEX") + '" fontname=' + opt.fontname + ' height=0 margin=0 shape=none style=filled width=0]');
@@ -1169,8 +1171,8 @@ metadata:
       var suffix = 0;
       while (usedNames["__wireviz_position_canvas_top_left_" + suffix] ||
              usedNames["__wireviz_position_canvas_bottom_right_" + suffix]) suffix++;
-      body.push('\t__wireviz_position_canvas_top_left_' + suffix + ' [label="" shape=point width=0.01 height=0.01 color=transparent fillcolor=transparent fontcolor=transparent pos="0,' + CONNECTOR_POSITION_CANVAS_SIZE + '!" pin=true]');
-      body.push('\t__wireviz_position_canvas_bottom_right_' + suffix + ' [label="" shape=point width=0.01 height=0.01 color=transparent fillcolor=transparent fontcolor=transparent pos="' + CONNECTOR_POSITION_CANVAS_SIZE + ',0!" pin=true]');
+      body.push('\t__wireviz_position_canvas_top_left_' + suffix + ' [label="" shape=point width=0.01 height=0.01 color=transparent fillcolor=transparent fontcolor=transparent pos="0,' + layoutHeight + '!" pin=true]');
+      body.push('\t__wireviz_position_canvas_bottom_right_' + suffix + ' [label="" shape=point width=0.01 height=0.01 color=transparent fillcolor=transparent fontcolor=transparent pos="' + layoutWidth + ',0!" pin=true]');
     }
 
     var name;
@@ -1233,7 +1235,13 @@ metadata:
 
       var labelStr = "<\n" + html.join("\n") + "\n>";
       var positionAttrs = "";
-      if (connector.position !== null) {
+      if (layout) {
+        var autoPosition = layout.positions[name];
+        if (!autoPosition) throw new Error("Auto layout omitted connector " + name + ".");
+        var px = connector.position !== null ? Number(connector.position.x) / 100 * layout.width : autoPosition.x;
+        var py = connector.position !== null ? (100 - Number(connector.position.y)) / 100 * layout.height : autoPosition.y;
+        positionAttrs = ' pos="' + px + "," + py + '!" pin=true';
+      } else if (connector.position !== null) {
         var positionScale = CONNECTOR_POSITION_CANVAS_SIZE / 100;
         var px = Number(connector.position.x) * positionScale;
         var py = (100 - Number(connector.position.y)) * positionScale;
@@ -1397,7 +1405,13 @@ metadata:
       var style = cable.category === "bundle" ? "filled,dashed" : "filled";
       var bgc = cable.category === "bundle" ? (opt.bgcolor_bundle) : (opt.bgcolor_cable);
       var clabel = "<\n" + chtml.join("\n") + "\n>";
-      body.push("\t" + cable.name + " [label=" + clabel + ' fillcolor="' + translateColor(bgc, "HEX") + '" shape=box style="' + style + '"]');
+      var cablePositionAttrs = "";
+      if (layout) {
+        var cablePosition = layout.positions[cable.name];
+        if (!cablePosition) throw new Error("Auto layout omitted cable " + cable.name + ".");
+        cablePositionAttrs = ' pos="' + cablePosition.x + "," + cablePosition.y + '!" pin=true';
+      }
+      body.push("\t" + cable.name + " [label=" + clabel + ' fillcolor="' + translateColor(bgc, "HEX") + '" shape=box style="' + style + '"' + cablePositionAttrs + "]");
     }
 
     // ----- mates -----
@@ -1700,6 +1714,52 @@ metadata:
     translateColor: translateColor
   };
 })(typeof window !== "undefined" ? window : (typeof global !== "undefined" ? global : this));
+
+function parsePlainLayout(plain) {
+  var layout = { width: 0, height: 0, positions: {} };
+  var lines = plain.split(/\r?\n/);
+  for (var i = 0; i < lines.length; i++) {
+    var fields = lines[i].trim().split(/\s+/);
+    if (fields[0] === "graph") {
+      layout.width = Number(fields[2]);
+      layout.height = Number(fields[3]);
+    } else if (fields[0] === "node") {
+      layout.positions[fields[1]] = { x: Number(fields[2]), y: Number(fields[3]) };
+    }
+  }
+  if (!(layout.width > 0) || !(layout.height > 0)) {
+    throw new Error("Graphviz auto layout returned no canvas dimensions.");
+  }
+  return layout;
+}
+
+function renderHarnessSVG(viz, out) {
+  var imageOptions = out.vizImages && out.vizImages.length ? { images: out.vizImages } : undefined;
+  var hasPositions = Object.keys(out.harness.connectors).some(function (name) {
+    return out.harness.connectors[name].position !== null;
+  });
+  var dot = out.dot;
+  if (hasPositions) {
+    var savedPositions = {};
+    for (var name in out.harness.connectors) {
+      savedPositions[name] = out.harness.connectors[name].position;
+      out.harness.connectors[name].position = null;
+    }
+    var autoDot;
+    try {
+      autoDot = out.harness.createGraph();
+    } finally {
+      for (name in savedPositions) {
+        out.harness.connectors[name].position = savedPositions[name];
+      }
+    }
+    var plainOptions = { format: "plain" };
+    if (imageOptions) plainOptions.images = imageOptions.images;
+    var layout = parsePlainLayout(viz.renderString(autoDot, plainOptions));
+    dot = out.harness.createGraph(layout);
+  }
+  return viz.renderSVGElement(dot, imageOptions);
+}
 
 </script>
 
@@ -2096,7 +2156,7 @@ metadata:
 
       getViz().then(function(viz){
         var svg;
-        try { svg=viz.renderSVGElement(out.dot, out.vizImages && out.vizImages.length ? { images: out.vizImages } : undefined); }
+        try { svg=renderHarnessSVG(viz, out); }
         catch(e){ showError("Graphviz error",(e && e.message)||e); return; }
         clearError();
         var firstFit=!hasDiagram;
@@ -2211,7 +2271,7 @@ metadata:
     return preloadImages(srcs).then(function(map){
       var out; try{ out=window.WireVizCore.build(clean,function(s){return map[s];}); }catch(e){ return composeSheet(current); }
       return getViz().then(function(viz){
-        var clean_svg; try{ clean_svg=viz.renderSVGElement(out.dot, out.vizImages&&out.vizImages.length?{images:out.vizImages}:undefined); }catch(e){ return composeSheet(current); }
+        var clean_svg; try{ clean_svg=renderHarnessSVG(viz, out); }catch(e){ return composeSheet(current); }
         return composeSheet(clean_svg);
       }).catch(function(){ return composeSheet(current); });
     });
