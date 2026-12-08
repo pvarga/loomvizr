@@ -351,6 +351,7 @@
           <span class="zlevel" id="zoomLevel">100%</span>
           <button class="zbtn" id="zoomIn" title="Zoom in">+</button>
           <button class="zbtn wide" id="zoomFit" title="Fit to window">Fit</button>
+          <button class="zbtn wide" id="autoLayoutBtn" title="Clear saved connector positions and use automatic layout" aria-label="Restore automatic connector layout">Auto</button>
           <button class="zbtn wide" id="positionBtn" title="Drag connectors to set their positions" aria-pressed="false">Place</button>
         </div>
       </div>
@@ -380,7 +381,7 @@
 
       <details>
         <summary>Connector positions</summary>
-        <p>Click <b>Place</b> above the diagram and drag a connector. Loomvizr saves its center as normalized coordinates in the <code>positions</code> section (0-100, top-left origin). The expanded layout area gives connectors more room, and these coordinates are shared with WireViz.</p>
+        <p>Click <b>Place</b> above the diagram and drag a connector. Loomvizr saves only moved connectors as normalized coordinates in the <code>positions</code> section (0-100, top-left origin); all others remain automatic and adjust around them. Use <b>Auto</b> to clear saved positions. Coordinates are shared with WireViz.</p>
         <div class="snippet"><button class="copy">Copy</button><pre><code>positions:
   X1:
     x: 20
@@ -1714,7 +1715,7 @@ metadata:
   var errStrip=document.getElementById("errStrip");
   var overlay=document.getElementById("overlay"), overlayText=document.getElementById("overlayText");
   var copyBtn=document.getElementById("copyBtn"), resetBtn=document.getElementById("resetBtn"), svgBtn=document.getElementById("svgBtn");
-  var positionBtn=document.getElementById("positionBtn");
+  var positionBtn=document.getElementById("positionBtn"), autoLayoutBtn=document.getElementById("autoLayoutBtn");
   var divider=document.getElementById("divider"), editorPane=document.getElementById("editorPane"), workspace=document.querySelector(".workspace");
   var zoomIn=document.getElementById("zoomIn"), zoomOut=document.getElementById("zoomOut"), zoomFit=document.getElementById("zoomFit"), zoomLevel=document.getElementById("zoomLevel");
   var positionMode=false, positionDrag=null, lastHarness=null;
@@ -1775,6 +1776,7 @@ metadata:
   function updateMeta(){
     var v=code.value, n=v.split("\n").length;
     editorMeta.textContent=n+(n===1?" line · ":" lines · ")+v.length+" chars";
+    autoLayoutBtn.disabled = !findTopLevelBlock(v.split("\n"),"positions");
   }
   code.addEventListener("scroll",function(){ gutter.scrollTop=code.scrollTop; });
 
@@ -1837,21 +1839,6 @@ metadata:
       y:Math.max(0,Math.min(100,Math.round(y*10)/10))
     };
   }
-  function connectorPositionsFromDiagram(svg,harness){
-    var out={}, nodes=svg.querySelectorAll("g.node"), viewBox=svg.viewBox.baseVal;
-    if(!viewBox.width || !viewBox.height) throw new Error("Rendered diagram has no coordinate space.");
-    for(var i=0;i<nodes.length;i++){
-      var title=nodes[i].querySelector("title"), name=title && title.textContent;
-      if(!name || !harness.connectors[name]) continue;
-      var center=svgNodeCenterOnScreen(svg,nodes[i]);
-      var point=svgPointFromClient(svg,center.x,center.y);
-      out[name]={
-        x:Math.max(0,Math.min(100,Math.round((point.x-viewBox.x)/viewBox.width*1000)/10)),
-        y:Math.max(0,Math.min(100,Math.round((point.y-viewBox.y)/viewBox.height*1000)/10))
-      };
-    }
-    return out;
-  }
   function connectorNodeFromTarget(target){
     while(target && target !== diagram){
       if(target.matches && target.matches("g.node")) return target;
@@ -1887,8 +1874,7 @@ metadata:
       var drag=positionDrag; positionDrag=null;
       try{
         var targetX=e.clientX+drag.offsetX, targetY=e.clientY+drag.offsetY;
-        var positions=findPositionAnchor(svg,"top_left")
-          ? {} : connectorPositionsFromDiagram(svg,lastHarness);
+        var positions={};
         positions[drag.name]=normalizedPositionAt(svg,targetX,targetY);
         code.value=patchConnectorPositions(code.value,positions);
         renderGutter(); updateMeta(); schedule();
@@ -1910,6 +1896,10 @@ metadata:
     positionBtn.setAttribute("aria-pressed",positionMode?"true":"false");
     positionBtn.classList.toggle("active",positionMode);
     diagram.classList.toggle("position-mode",positionMode);
+  });
+  autoLayoutBtn.addEventListener("click",function(){
+    code.value=removeConnectorPositions(code.value);
+    renderGutter(); updateMeta(); schedule();
   });
   function setDiagram(svg){
     diagram.innerHTML="";
@@ -2044,6 +2034,12 @@ metadata:
     var lines=text.split("\n"), region=findTopLevelBlock(lines,"positions");
     if(region) return lines.slice(0,region[0]).concat(block,lines.slice(region[1])).join("\n");
     return text.replace(/\s*$/,"")+"\n\n"+block.join("\n")+"\n";
+  }
+  function removeConnectorPositions(text){
+    var lines=text.split("\n"), region=findTopLevelBlock(lines,"positions");
+    if(!region) return text;
+    lines.splice(region[0],region[1]-region[0]);
+    return lines.join("\n");
   }
   function metaBlockLines(meta){
     var keys=Object.keys(meta); if(!keys.length) return [];

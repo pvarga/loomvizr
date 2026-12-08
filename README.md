@@ -30,7 +30,7 @@ Good for documenting a one-off custom cable, teaching the WireViz syntax, drafti
 - **Real WireViz rendering**, connectors, cables, wire colours and colour codes (DIN, IEC, TEL, T568A/B…), shields, bundles, loops, connection ranges, buses/daisy chains, and connector mates.
 - **Bill of materials** panel with per-cable wire colours in the description, deduplication, part-number columns, and one-click **TSV export**.
 - **Harness title block**, give the whole loom a part number and description (stored in WireViz `metadata`) and it renders on the diagram.
-- **Connector placement**, drag connectors in the preview and save their normalized positions into WireViz-compatible YAML.
+- **Connector placement**, drag connectors in the preview to pin their normalized positions into WireViz-compatible YAML; untouched connectors remain automatic and adjust around them. **Auto** clears all saved positions.
 - **Images**, embed connector or cable photos from a URL or `data:` URI.
 - **Built-in examples** and an **Open a file** picker, plus a downloadable [starter sample pack](#loomvizr-samples).
 - **Exports**: download the YAML, the SVG, or the BOM; filenames follow the part number.
