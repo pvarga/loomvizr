@@ -117,6 +117,7 @@
     display:flex; align-items:center; justify-content:center; }
   .zbtn.wide { width:auto; padding:0 8px; letter-spacing:.06em; text-transform:uppercase; font-size:10px; }
   .zbtn:hover { color:var(--text); border-color:var(--copper-soft); }
+  .zbtn.active { color:var(--copper); border-color:var(--copper); background:rgba(224,145,60,.08); }
   .zlevel { font-family:var(--code-font); font-size:10.5px; color:var(--text-dim); min-width:38px; text-align:center; }
 
   .preview-body { flex:1; position:relative; min-height:0; background:#f6f7f8; }
@@ -125,6 +126,8 @@
   .diagram-scroll::-webkit-scrollbar-thumb { background:#cfd6de; border-radius:6px; border:3px solid #f6f7f8; }
   .diagram { padding:24px; display:inline-block; min-width:100%; }
   .diagram svg { display:block; }
+  .diagram.position-mode svg g.node { cursor:grab; }
+  .diagram.position-mode svg g.node:active { cursor:grabbing; }
 
   .err-strip { position:absolute; left:0; right:0; top:0; z-index:5;
     background:rgba(224,90,76,.94); color:#fff; font-family:var(--code-font); font-size:12px;
@@ -348,6 +351,7 @@
           <span class="zlevel" id="zoomLevel">100%</span>
           <button class="zbtn" id="zoomIn" title="Zoom in">+</button>
           <button class="zbtn wide" id="zoomFit" title="Fit to window">Fit</button>
+          <button class="zbtn wide" id="positionBtn" title="Drag connectors to set their positions" aria-pressed="false">Place</button>
         </div>
       </div>
       <div class="preview-body">
@@ -373,6 +377,15 @@
     </div>
     <div class="drawer-body">
       <p class="lead">A WireViz file has three sections: <b>connectors</b>, <b>cables</b>, and <b>connections</b>. Edit the YAML on the left and the diagram plus bill of materials refresh after 600&nbsp;ms. The snippets below show one section at a time. Full syntax reference: <a href="https://github.com/wireviz/WireViz/blob/master/docs/syntax.md" target="_blank" rel="noopener noreferrer">wireviz/docs/syntax.md</a>.</p>
+
+      <details>
+        <summary>Connector positions</summary>
+        <p>Click <b>Place</b> above the diagram and drag a connector. Loomvizr saves its center as normalized coordinates in the <code>positions</code> section (0-100, top-left origin). These coordinates are shared with WireViz.</p>
+        <div class="snippet"><button class="copy">Copy</button><pre><code>positions:
+  X1:
+    x: 20
+    y: 35</code></pre></div>
+      </details>
 
       <details open>
         <summary>Connectors</summary>
@@ -928,6 +941,7 @@ metadata:
   function Connector(name, a, opt) {
     a = a || {};
     this.name = name;
+    this.position = null;
     this.type = a.type; this.subtype = a.subtype; this.color = a.color;
     this.notes = a.notes;
     this.pn = a.pn; this.manufacturer = a.manufacturer; this.mpn = a.mpn;
@@ -1136,12 +1150,26 @@ metadata:
   Harness.prototype.createGraph = function () {
     var opt = this.options;
     var body = [];
+    var hasPositions = Object.keys(this.connectors).some(function (name) {
+      return this.connectors[name].position !== null;
+    }, this);
     body.push("graph {");
-    body.push('\tgraph [bgcolor="' + translateColor(opt.bgcolor, "HEX") + '" fontname=' + opt.fontname + ' nodesep=0.33 rankdir=LR ranksep=2]');
+    body.push('\tgraph [bgcolor="' + translateColor(opt.bgcolor, "HEX") + '" fontname=' + opt.fontname + ' nodesep=0.33 rankdir=LR ranksep=2' + (hasPositions ? " layout=neato" : "") + "]");
     var tb = titleBlockLabel(this.metadata);
     if (tb) body.push('\tgraph [label=' + tb + ' labelloc="t" labeljust="l" fontname=' + opt.fontname + ']');
     body.push('\tnode [fillcolor="' + translateColor(opt.bgcolor_node, "HEX") + '" fontname=' + opt.fontname + ' height=0 margin=0 shape=none style=filled width=0]');
     body.push('\tedge [fontname=' + opt.fontname + ' style=bold]');
+
+    if (hasPositions) {
+      var usedNames = {};
+      for (var connectorName in this.connectors) usedNames[connectorName] = true;
+      for (var cableName in this.cables) usedNames[cableName] = true;
+      var suffix = 0;
+      while (usedNames["__wireviz_position_canvas_top_left_" + suffix] ||
+             usedNames["__wireviz_position_canvas_bottom_right_" + suffix]) suffix++;
+      body.push('\t__wireviz_position_canvas_top_left_' + suffix + ' [label="" shape=point width=0.01 height=0.01 color=transparent fillcolor=transparent fontcolor=transparent pos="0,10!" pin=true]');
+      body.push('\t__wireviz_position_canvas_bottom_right_' + suffix + ' [label="" shape=point width=0.01 height=0.01 color=transparent fillcolor=transparent fontcolor=transparent pos="10,0!" pin=true]');
+    }
 
     var name;
     // ----- connectors -----
@@ -1202,7 +1230,13 @@ metadata:
       }
 
       var labelStr = "<\n" + html.join("\n") + "\n>";
-      body.push("\t" + name + " [label=" + labelStr + ' fillcolor="' + translateColor(opt.bgcolor_connector, "HEX") + '" shape=box style=filled]');
+      var positionAttrs = "";
+      if (connector.position !== null) {
+        var px = Number(connector.position.x) / 10;
+        var py = (100 - Number(connector.position.y)) / 10;
+        positionAttrs = ' pos="' + px + "," + py + '!" pin=true';
+      }
+      body.push("\t" + name + " [label=" + labelStr + ' fillcolor="' + translateColor(opt.bgcolor_connector, "HEX") + '" shape=box style=filled' + positionAttrs + "]");
 
       if (connector.loops.length > 0) {
         body.push('\tedge [color="#000000:#ffffff:#000000"]');
@@ -1425,6 +1459,10 @@ metadata:
 
   function parse(yamlData) {
     yamlData = resolveMerge(yamlData || {});
+    var positions = yamlData.positions;
+    if (positions === undefined) positions = {};
+    if (!positions || typeof positions !== "object" || Array.isArray(positions))
+      throw new Error("WireViz error: 'positions' must be a mapping of connector names to x/y values.");
     var metadata = yamlData.metadata || {};
     var rawOpt = yamlData.options || {};
     var options = {
@@ -1576,6 +1614,23 @@ metadata:
       }
     }
 
+    for (var positionName in positions) {
+      if (!harness.connectors[positionName])
+        throw new Error('WireViz error: Unknown connector "' + positionName + '" in positions.');
+      var position = positions[positionName];
+      if (!position || typeof position !== "object" || Array.isArray(position) ||
+          Object.keys(position).length !== 2 ||
+          !Object.prototype.hasOwnProperty.call(position, "x") ||
+          !Object.prototype.hasOwnProperty.call(position, "y"))
+        throw new Error('WireViz error: Position for connector "' + positionName + '" must contain x and y values.');
+      ["x", "y"].forEach(function (axis) {
+        var value = position[axis];
+        if (typeof value !== "number" || !isFinite(value) || value < 0 || value > 100)
+          throw new Error('WireViz error: Position ' + axis + ' for connector "' + positionName + '" must be a number from 0 to 100.');
+      });
+      harness.connectors[positionName].position = { x: position.x, y: position.y };
+    }
+
     return harness;
   }
 
@@ -1657,8 +1712,10 @@ metadata:
   var errStrip=document.getElementById("errStrip");
   var overlay=document.getElementById("overlay"), overlayText=document.getElementById("overlayText");
   var copyBtn=document.getElementById("copyBtn"), resetBtn=document.getElementById("resetBtn"), svgBtn=document.getElementById("svgBtn");
+  var positionBtn=document.getElementById("positionBtn");
   var divider=document.getElementById("divider"), editorPane=document.getElementById("editorPane"), workspace=document.querySelector(".workspace");
   var zoomIn=document.getElementById("zoomIn"), zoomOut=document.getElementById("zoomOut"), zoomFit=document.getElementById("zoomFit"), zoomLevel=document.getElementById("zoomLevel");
+  var positionMode=false, positionDrag=null, lastHarness=null;
 
   var SAMPLE = [
     "# Loomvizr - a live editor for WireViz wiring harnesses.",
@@ -1740,6 +1797,118 @@ metadata:
   function clearError(){ errStrip.classList.remove("show"); }
 
   var naturalW=0, naturalH=0, zoom=1, hasDiagram=false;
+  function svgPointFromClient(svg, clientX, clientY){
+    var point=svg.createSVGPoint(); point.x=clientX; point.y=clientY;
+    return point.matrixTransform(svg.getScreenCTM().inverse());
+  }
+  function svgNodeCenterOnScreen(svg, node){
+    var box=node.getBBox(), point=svg.createSVGPoint();
+    point.x=box.x+box.width/2; point.y=box.y+box.height/2;
+    return point.matrixTransform(node.getScreenCTM());
+  }
+  function findPositionAnchor(svg, side){
+    var prefix="__wireviz_position_canvas_"+side+"_";
+    var nodes=svg.querySelectorAll("g.node");
+    for(var i=0;i<nodes.length;i++){
+      var title=nodes[i].querySelector("title");
+      if(title && title.textContent.indexOf(prefix)===0) return nodes[i];
+    }
+    return null;
+  }
+  function normalizedPositionAt(svg, clientX, clientY){
+    var topLeft=findPositionAnchor(svg,"top_left");
+    var bottomRight=findPositionAnchor(svg,"bottom_right");
+    var x, y;
+    if(topLeft && bottomRight){
+      var start=svgNodeCenterOnScreen(svg,topLeft), end=svgNodeCenterOnScreen(svg,bottomRight);
+      if(end.x===start.x || end.y===start.y) throw new Error("Positioning canvas has zero size.");
+      x=(clientX-start.x)/(end.x-start.x)*100;
+      y=(clientY-start.y)/(end.y-start.y)*100;
+    } else {
+      var point=svgPointFromClient(svg,clientX,clientY), viewBox=svg.viewBox.baseVal;
+      if(!viewBox.width || !viewBox.height) throw new Error("Rendered diagram has no coordinate space.");
+      x=(point.x-viewBox.x)/viewBox.width*100;
+      y=(point.y-viewBox.y)/viewBox.height*100;
+    }
+    return {
+      x:Math.max(0,Math.min(100,Math.round(x*10)/10)),
+      y:Math.max(0,Math.min(100,Math.round(y*10)/10))
+    };
+  }
+  function connectorPositionsFromDiagram(svg,harness){
+    var out={}, nodes=svg.querySelectorAll("g.node"), viewBox=svg.viewBox.baseVal;
+    if(!viewBox.width || !viewBox.height) throw new Error("Rendered diagram has no coordinate space.");
+    for(var i=0;i<nodes.length;i++){
+      var title=nodes[i].querySelector("title"), name=title && title.textContent;
+      if(!name || !harness.connectors[name]) continue;
+      var center=svgNodeCenterOnScreen(svg,nodes[i]);
+      var point=svgPointFromClient(svg,center.x,center.y);
+      out[name]={
+        x:Math.max(0,Math.min(100,Math.round((point.x-viewBox.x)/viewBox.width*1000)/10)),
+        y:Math.max(0,Math.min(100,Math.round((point.y-viewBox.y)/viewBox.height*1000)/10))
+      };
+    }
+    return out;
+  }
+  function connectorNodeFromTarget(target){
+    while(target && target !== diagram){
+      if(target.matches && target.matches("g.node")) return target;
+      target=target.parentNode;
+    }
+    return null;
+  }
+  function installPositioning(svg){
+    svg.addEventListener("pointerdown",function(e){
+      if(!positionMode || !lastHarness) return;
+      var node=connectorNodeFromTarget(e.target);
+      var title=node && node.querySelector("title"), name=title && title.textContent;
+      if(!name || !lastHarness.connectors[name]) return;
+      var point=svgPointFromClient(svg,e.clientX,e.clientY);
+      var center=svgNodeCenterOnScreen(svg,node);
+      positionDrag={
+        svg:svg,node:node,name:name,pointerId:e.pointerId,
+        startPoint:point,baseTransform:node.getAttribute("transform")||"",
+        offsetX:center.x-e.clientX,offsetY:center.y-e.clientY
+      };
+      if(node.setPointerCapture) node.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    svg.addEventListener("pointermove",function(e){
+      if(!positionDrag || positionDrag.svg!==svg || positionDrag.pointerId!==e.pointerId) return;
+      var point=svgPointFromClient(svg,e.clientX,e.clientY);
+      var dx=point.x-positionDrag.startPoint.x, dy=point.y-positionDrag.startPoint.y;
+      positionDrag.node.setAttribute("transform","translate("+dx+","+dy+") "+positionDrag.baseTransform);
+      e.preventDefault();
+    });
+    svg.addEventListener("pointerup",function(e){
+      if(!positionDrag || positionDrag.svg!==svg || positionDrag.pointerId!==e.pointerId) return;
+      var drag=positionDrag; positionDrag=null;
+      try{
+        var targetX=e.clientX+drag.offsetX, targetY=e.clientY+drag.offsetY;
+        var positions=findPositionAnchor(svg,"top_left")
+          ? {} : connectorPositionsFromDiagram(svg,lastHarness);
+        positions[drag.name]=normalizedPositionAt(svg,targetX,targetY);
+        code.value=patchConnectorPositions(code.value,positions);
+        renderGutter(); updateMeta(); schedule();
+      }catch(err){
+        drag.node.setAttribute("transform",drag.baseTransform);
+        showError("Position error",(err && err.message)||err);
+      }
+      e.preventDefault();
+    });
+    svg.addEventListener("pointercancel",function(e){
+      if(positionDrag && positionDrag.svg===svg && positionDrag.pointerId===e.pointerId){
+        positionDrag.node.setAttribute("transform",positionDrag.baseTransform);
+        positionDrag=null;
+      }
+    });
+  }
+  positionBtn.addEventListener("click",function(){
+    positionMode=!positionMode;
+    positionBtn.setAttribute("aria-pressed",positionMode?"true":"false");
+    positionBtn.classList.toggle("active",positionMode);
+    diagram.classList.toggle("position-mode",positionMode);
+  });
   function setDiagram(svg){
     diagram.innerHTML="";
     // read intrinsic size from viewBox (Graphviz emits px units in the viewBox)
@@ -1748,6 +1917,7 @@ metadata:
     else { naturalW=parseFloat(svg.getAttribute("width"))||800; naturalH=parseFloat(svg.getAttribute("height"))||600; }
     svg.removeAttribute("width"); svg.removeAttribute("height");
     diagram.appendChild(svg);
+    installPositioning(svg);
     hasDiagram=true;
     applyZoom();
   }
@@ -1863,6 +2033,16 @@ metadata:
     }
     return null;
   }
+  function patchConnectorPositions(text,updates){
+    var data=window.jsyaml.load(text)||{};
+    var positions=data.positions&&typeof data.positions==="object"&&!Array.isArray(data.positions)
+      ? Object.assign({},data.positions) : {};
+    for(var name in updates) positions[name]=updates[name];
+    var block=window.jsyaml.dump({positions:positions},{indent:2,lineWidth:-1}).replace(/\n$/,"").split("\n");
+    var lines=text.split("\n"), region=findTopLevelBlock(lines,"positions");
+    if(region) return lines.slice(0,region[0]).concat(block,lines.slice(region[1])).join("\n");
+    return text.replace(/\s*$/,"")+"\n\n"+block.join("\n")+"\n";
+  }
   function metaBlockLines(meta){
     var keys=Object.keys(meta); if(!keys.length) return [];
     var dump=window.jsyaml.dump(meta,{indent:2,lineWidth:-1}).replace(/\n$/,"");
@@ -1923,6 +2103,7 @@ metadata:
         clearError();
         var firstFit=!hasDiagram;
         setDiagram(svg);
+        lastHarness=out.harness;
         renderBom(out.bomList);
         populateDocFields(out.metadata);
         lastMeta=out.metadata||{};
